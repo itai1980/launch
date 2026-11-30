@@ -36,6 +36,7 @@
     <div class="k">Index to xml</div>
     <div class="v" id="rIndex"></div>
     <div class="actions">
+      <button id="writeXml" class="hidden">💾 Save to XML again</button>
       <button id="downloadXml" class="hidden">⬇ Download XML</button>
       <button id="copy" class="secondary">Copy</button>
     </div>
@@ -47,7 +48,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyToXml, describeTarget } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyToXml, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -62,6 +63,23 @@
 
   const xc = loadXmlConfig();
   const xmlReady = !!(xc.xml && xc.target);
+  let xmlHandle = null;
+  idbGet("xmlHandle").then(h => { xmlHandle = h || null; });
+
+  async function saveToXml() {
+    const v = $("rIndex").textContent, where = describeTarget(xc.target);
+    $("xmlNote").className = "xml-note"; $("xmlNote").textContent = "Saving to " + xmlHandle.name + "…";
+    try {
+      await writeIntoXmlFile(xmlHandle, xc.target, v);
+      $("xmlNote").className = "xml-note ok";
+      $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where;
+      $("writeXml").classList.add("hidden");
+    } catch (e) {
+      $("xmlNote").className = "xml-note err";
+      $("xmlNote").textContent = "⚠ Not saved: " + e.message;
+      $("writeXml").classList.remove("hidden");
+    }
+  }
   $("sFormula").textContent = "ID = " + cfg.formulaSrc;
   $("main").classList.remove("hidden");
 
@@ -87,11 +105,16 @@
     setMsg(msg, "", "");
     $("rIndex").textContent = String(prevN);
     $("copy").textContent = "Copy";
-    $("downloadXml").classList.toggle("hidden", !xmlReady);
-    $("xmlNote").textContent = xmlReady ? "Will be written to " + describeTarget(xc.target) + " in " + xc.xml.name
-      : "No XML location set in Settings – the number is not written to any XML.";
+    $("writeXml").classList.add("hidden");
+    $("downloadXml").classList.toggle("hidden", !xmlReady || !!xmlHandle);
+    $("xmlNote").className = "xml-note";
+    $("xmlNote").textContent = !xmlReady ? "No XML location set in Settings – the number is not written to any XML."
+      : xmlHandle ? "" : "Not connected to the XML file on disk – use Download XML (or connect the file in Settings).";
     $("result").classList.remove("hidden");
+    if (xmlReady && xmlHandle) saveToXml();
   }
+
+  $("writeXml").addEventListener("click", saveToXml);
 
   $("downloadXml").addEventListener("click", () => {
     try {

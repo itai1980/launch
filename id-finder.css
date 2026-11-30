@@ -111,3 +111,5 @@ a.pill:hover { filter: brightness(.97); }
 .target-box .v { font-family: ui-monospace, Consolas, monospace; font-weight: 800; font-size: 1.05rem; color: var(--accent); overflow-wrap: anywhere; }
 .answer .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .answer .xml-note { margin-top: 12px; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.answer .xml-note.ok { color: var(--ok); font-weight: 700; }
+.answer .xml-note.err { color: var(--err); font-weight: 700; }

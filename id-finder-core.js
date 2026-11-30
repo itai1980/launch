@@ -367,8 +367,54 @@
     return { xml, target };
   }
 
+  /* ---------- Direct file access (Chrome / Edge): remember the chosen XML file ---------- */
+  const canPickFile = typeof window.showOpenFilePicker === "function";
+
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("idFinder", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("kv");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbGet(k) {
+    try {
+      const db = await idb();
+      return await new Promise((res, rej) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    } catch (e) { return undefined; }
+  }
+  async function idbSet(k, v) {
+    const db = await idb();
+    return new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); v === undefined ? t.objectStore("kv").delete(k) : t.objectStore("kv").put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+  }
+
+  async function pickXmlHandle() {
+    const [h] = await window.showOpenFilePicker({ multiple: false,
+      types: [{ description: "XML file", accept: { "application/xml": [".xml"], "text/xml": [".xml"] } }] });
+    return h;
+  }
+
+  async function ensureWritePermission(handle) {
+    const opts = { mode: "readwrite" };
+    if (handle.queryPermission && (await handle.queryPermission(opts)) === "granted") return true;
+    if (handle.requestPermission && (await handle.requestPermission(opts)) === "granted") return true;
+    return false;
+  }
+
+  /* Read the real file now, change only the chosen place, save it back to the same file. */
+  async function writeIntoXmlFile(handle, target, value) {
+    if (!(await ensureWritePermission(handle))) throw new Error("Permission to edit " + handle.name + " was not given.");
+    const text = await readXmlFile(await handle.getFile());
+    const out = applyToXml(text, target, value);
+    const w = await handle.createWritable();
+    await w.write(out); await w.close();
+    store.set(KEYS.xml, JSON.stringify({ name: handle.name, text: out }));
+    return out;
+  }
+
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
                       loadConfig, findRow, previousRow, renderRow,
-                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, loadXmlConfig };
+                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, loadXmlConfig,
+                      canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile };
 })(window);

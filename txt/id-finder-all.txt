@@ -121,6 +121,8 @@ a.pill:hover { filter: brightness(.97); }
 .target-box .v { font-family: ui-monospace, Consolas, monospace; font-weight: 800; font-size: 1.05rem; color: var(--accent); overflow-wrap: anywhere; }
 .answer .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .answer .xml-note { margin-top: 12px; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.answer .xml-note.ok { color: var(--ok); font-weight: 700; }
+.answer .xml-note.err { color: var(--err); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -153,6 +155,7 @@ a.pill:hover { filter: brightness(.97); }
     <div class="k">Index to xml</div>
     <div class="v" id="rIndex"></div>
     <div class="actions">
+      <button id="writeXml" class="hidden">💾 Save to XML again</button>
       <button id="downloadXml" class="hidden">⬇ Download XML</button>
       <button id="copy" class="secondary">Copy</button>
     </div>
@@ -211,12 +214,14 @@ a.pill:hover { filter: brightness(.97); }
 
   <section class="card">
     <h2>3. XML file <span id="xmlBadge" class="badge no">Not loaded</span></h2>
-    <p class="muted">The <b>Index to xml</b> result will be written into this XML. Load the file, then <b>click the exact place</b>
+    <p class="muted">The <b>Index to xml</b> result will be written directly into this XML file. Choose the file, then <b>click the exact place</b>
       in the tree below where the number should go – an element's text or one of its attributes.</p>
     <div class="row">
-      <input id="xmlFile" type="file" accept=".xml,text/xml,application/xml">
+      <button id="pickXml">📂 Choose XML file…</button>
+      <input id="xmlFile" type="file" accept=".xml,text/xml,application/xml" class="hidden">
       <button id="clearXml" class="danger hidden">Replace XML…</button>
     </div>
+    <p id="xmlMode" class="muted"></p>
     <div id="xmlPicker" class="hidden">
       <div class="target-box" id="targetBox">No location selected yet – click a value in the tree.</div>
       <div class="row" style="margin:10px 0">
@@ -606,10 +611,56 @@ a.pill:hover { filter: brightness(.97); }
     return { xml, target };
   }
 
+  /* ---------- Direct file access (Chrome / Edge): remember the chosen XML file ---------- */
+  const canPickFile = typeof window.showOpenFilePicker === "function";
+
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("idFinder", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("kv");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbGet(k) {
+    try {
+      const db = await idb();
+      return await new Promise((res, rej) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    } catch (e) { return undefined; }
+  }
+  async function idbSet(k, v) {
+    const db = await idb();
+    return new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); v === undefined ? t.objectStore("kv").delete(k) : t.objectStore("kv").put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+  }
+
+  async function pickXmlHandle() {
+    const [h] = await window.showOpenFilePicker({ multiple: false,
+      types: [{ description: "XML file", accept: { "application/xml": [".xml"], "text/xml": [".xml"] } }] });
+    return h;
+  }
+
+  async function ensureWritePermission(handle) {
+    const opts = { mode: "readwrite" };
+    if (handle.queryPermission && (await handle.queryPermission(opts)) === "granted") return true;
+    if (handle.requestPermission && (await handle.requestPermission(opts)) === "granted") return true;
+    return false;
+  }
+
+  /* Read the real file now, change only the chosen place, save it back to the same file. */
+  async function writeIntoXmlFile(handle, target, value) {
+    if (!(await ensureWritePermission(handle))) throw new Error("Permission to edit " + handle.name + " was not given.");
+    const text = await readXmlFile(await handle.getFile());
+    const out = applyToXml(text, target, value);
+    const w = await handle.createWritable();
+    await w.write(out); await w.close();
+    store.set(KEYS.xml, JSON.stringify({ name: handle.name, text: out }));
+    return out;
+  }
+
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
                       loadConfig, findRow, previousRow, renderRow,
-                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, loadXmlConfig };
+                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, loadXmlConfig,
+                      canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile };
 })(window);
 </script>
 <script>
@@ -623,7 +674,7 @@ a.pill:hover { filter: brightness(.97); }
     /* ===== Settings screen ===== */
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
+  const { canPickFile, idbSet, pickXmlHandle, ensureWritePermission, KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
           readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, loadXmlConfig } = IdFinder;
   let compiled = null, table = null, raw = null, fileName = null;
   let xml = null, xmlTarget = null;
@@ -816,27 +867,47 @@ a.pill:hover { filter: brightness(.97); }
 
   function showXml() {
     $("xmlBadge").textContent = "Saved"; $("xmlBadge").className = "badge ok";
-    $("xmlFile").classList.add("hidden"); $("clearXml").classList.remove("hidden");
+    $("pickXml").classList.add("hidden"); $("xmlFile").classList.add("hidden"); $("clearXml").classList.remove("hidden");
     $("xmlPicker").classList.remove("hidden");
     renderXmlTree(); updateReady();
   }
 
+  async function useXmlFile(file, handle) {
+    const text = await readXmlFile(file);
+    const data = { name: file.name, text };
+    if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
+    await idbSet("xmlHandle", handle || undefined).catch(() => {});
+    xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
+    setMsg($("xmlMsg"), handle
+      ? "Connected to " + file.name + ". Now click where the number should go."
+      : "XML loaded. Now click where the number should go.", "ok");
+    $("xmlMode").textContent = handle
+      ? "✓ The result will be saved directly into " + file.name + " on your computer."
+      : "This browser cannot edit files directly – the Enter F screen will download an updated copy instead.";
+    showXml();
+  }
+
+  $("pickXml").addEventListener("click", async () => {
+    if (!canPickFile) { $("xmlFile").click(); return; }
+    try {
+      const handle = await pickXmlHandle();
+      await ensureWritePermission(handle);           // ask now, while the user is here
+      await useXmlFile(await handle.getFile(), handle);
+    } catch (e) { if (e.name !== "AbortError") setMsg($("xmlMsg"), e.message, "err"); }
+  });
+
   $("xmlFile").addEventListener("change", async (ev) => {
     const file = ev.target.files[0]; if (!file) return;
-    try {
-      const text = await readXmlFile(file);
-      const data = { name: file.name, text };
-      if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
-      xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
-      setMsg($("xmlMsg"), "XML loaded and saved. Now click where the number should go.", "ok");
-      showXml();
-    } catch (e) { $("xmlFile").value = ""; setMsg($("xmlMsg"), e.message, "err"); }
+    try { await useXmlFile(file, null); }
+    catch (e) { $("xmlFile").value = ""; setMsg($("xmlMsg"), e.message, "err"); }
   });
 
   $("clearXml").addEventListener("click", () => {
     if (!confirm("Replace the saved XML file? The selected location will be cleared.")) return;
     store.del(KEYS.xml); store.del(KEYS.xmlTarget); xml = null; xmlTarget = null;
-    $("xmlFile").value = ""; $("xmlFile").classList.remove("hidden"); $("clearXml").classList.add("hidden");
+    idbSet("xmlHandle", undefined).catch(() => {});
+    $("xmlFile").value = ""; $("pickXml").classList.remove("hidden"); $("clearXml").classList.add("hidden");
+    $("xmlMode").textContent = "";
     $("xmlPicker").classList.add("hidden"); $("xmlTree").innerHTML = "";
     $("xmlBadge").textContent = "Not loaded"; $("xmlBadge").className = "badge no";
     setMsg($("xmlMsg"), "", ""); updateReady();
@@ -856,14 +927,20 @@ a.pill:hover { filter: brightness(.97); }
     setMsg($("csvMsg"), "The previously saved file was not read correctly (it is an Excel file). Please load it again.", "warn");
   }
   const xc = loadXmlConfig();
-  if (xc.xml) { xml = xc.xml; xmlTarget = xc.target; showXml(); }
+  if (xc.xml) {
+    xml = xc.xml; xmlTarget = xc.target; showXml();
+    IdFinder.idbGet("xmlHandle").then(h => {
+      $("xmlMode").textContent = h ? "✓ Connected to " + h.name + " – the result is saved directly into this file."
+        : "Not connected to a file on disk – the Enter F screen will download an updated copy. Use Replace XML… to connect the file.";
+    });
+  }
   updateReady();
 })();
   } else {
     /* ===== Enter F screen ===== */
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyToXml, describeTarget } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyToXml, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -878,6 +955,23 @@ a.pill:hover { filter: brightness(.97); }
 
   const xc = loadXmlConfig();
   const xmlReady = !!(xc.xml && xc.target);
+  let xmlHandle = null;
+  idbGet("xmlHandle").then(h => { xmlHandle = h || null; });
+
+  async function saveToXml() {
+    const v = $("rIndex").textContent, where = describeTarget(xc.target);
+    $("xmlNote").className = "xml-note"; $("xmlNote").textContent = "Saving to " + xmlHandle.name + "…";
+    try {
+      await writeIntoXmlFile(xmlHandle, xc.target, v);
+      $("xmlNote").className = "xml-note ok";
+      $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where;
+      $("writeXml").classList.add("hidden");
+    } catch (e) {
+      $("xmlNote").className = "xml-note err";
+      $("xmlNote").textContent = "⚠ Not saved: " + e.message;
+      $("writeXml").classList.remove("hidden");
+    }
+  }
   $("sFormula").textContent = "ID = " + cfg.formulaSrc;
   $("main").classList.remove("hidden");
 
@@ -903,11 +997,16 @@ a.pill:hover { filter: brightness(.97); }
     setMsg(msg, "", "");
     $("rIndex").textContent = String(prevN);
     $("copy").textContent = "Copy";
-    $("downloadXml").classList.toggle("hidden", !xmlReady);
-    $("xmlNote").textContent = xmlReady ? "Will be written to " + describeTarget(xc.target) + " in " + xc.xml.name
-      : "No XML location set in Settings – the number is not written to any XML.";
+    $("writeXml").classList.add("hidden");
+    $("downloadXml").classList.toggle("hidden", !xmlReady || !!xmlHandle);
+    $("xmlNote").className = "xml-note";
+    $("xmlNote").textContent = !xmlReady ? "No XML location set in Settings – the number is not written to any XML."
+      : xmlHandle ? "" : "Not connected to the XML file on disk – use Download XML (or connect the file in Settings).";
     $("result").classList.remove("hidden");
+    if (xmlReady && xmlHandle) saveToXml();
   }
+
+  $("writeXml").addEventListener("click", saveToXml);
 
   $("downloadXml").addEventListener("click", () => {
     try {

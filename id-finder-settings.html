@@ -60,12 +60,14 @@
 
   <section class="card">
     <h2>3. XML file <span id="xmlBadge" class="badge no">Not loaded</span></h2>
-    <p class="muted">The <b>Index to xml</b> result will be written into this XML. Load the file, then <b>click the exact place</b>
+    <p class="muted">The <b>Index to xml</b> result will be written directly into this XML file. Choose the file, then <b>click the exact place</b>
       in the tree below where the number should go – an element's text or one of its attributes.</p>
     <div class="row">
-      <input id="xmlFile" type="file" accept=".xml,text/xml,application/xml">
+      <button id="pickXml">📂 Choose XML file…</button>
+      <input id="xmlFile" type="file" accept=".xml,text/xml,application/xml" class="hidden">
       <button id="clearXml" class="danger hidden">Replace XML…</button>
     </div>
+    <p id="xmlMode" class="muted"></p>
     <div id="xmlPicker" class="hidden">
       <div class="target-box" id="targetBox">No location selected yet – click a value in the tree.</div>
       <div class="row" style="margin:10px 0">
@@ -88,7 +90,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
+  const { canPickFile, idbSet, pickXmlHandle, ensureWritePermission, KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
           readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, loadXmlConfig } = IdFinder;
   let compiled = null, table = null, raw = null, fileName = null;
   let xml = null, xmlTarget = null;
@@ -281,27 +283,47 @@
 
   function showXml() {
     $("xmlBadge").textContent = "Saved"; $("xmlBadge").className = "badge ok";
-    $("xmlFile").classList.add("hidden"); $("clearXml").classList.remove("hidden");
+    $("pickXml").classList.add("hidden"); $("xmlFile").classList.add("hidden"); $("clearXml").classList.remove("hidden");
     $("xmlPicker").classList.remove("hidden");
     renderXmlTree(); updateReady();
   }
 
+  async function useXmlFile(file, handle) {
+    const text = await readXmlFile(file);
+    const data = { name: file.name, text };
+    if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
+    await idbSet("xmlHandle", handle || undefined).catch(() => {});
+    xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
+    setMsg($("xmlMsg"), handle
+      ? "Connected to " + file.name + ". Now click where the number should go."
+      : "XML loaded. Now click where the number should go.", "ok");
+    $("xmlMode").textContent = handle
+      ? "✓ The result will be saved directly into " + file.name + " on your computer."
+      : "This browser cannot edit files directly – the Enter F screen will download an updated copy instead.";
+    showXml();
+  }
+
+  $("pickXml").addEventListener("click", async () => {
+    if (!canPickFile) { $("xmlFile").click(); return; }
+    try {
+      const handle = await pickXmlHandle();
+      await ensureWritePermission(handle);           // ask now, while the user is here
+      await useXmlFile(await handle.getFile(), handle);
+    } catch (e) { if (e.name !== "AbortError") setMsg($("xmlMsg"), e.message, "err"); }
+  });
+
   $("xmlFile").addEventListener("change", async (ev) => {
     const file = ev.target.files[0]; if (!file) return;
-    try {
-      const text = await readXmlFile(file);
-      const data = { name: file.name, text };
-      if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
-      xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
-      setMsg($("xmlMsg"), "XML loaded and saved. Now click where the number should go.", "ok");
-      showXml();
-    } catch (e) { $("xmlFile").value = ""; setMsg($("xmlMsg"), e.message, "err"); }
+    try { await useXmlFile(file, null); }
+    catch (e) { $("xmlFile").value = ""; setMsg($("xmlMsg"), e.message, "err"); }
   });
 
   $("clearXml").addEventListener("click", () => {
     if (!confirm("Replace the saved XML file? The selected location will be cleared.")) return;
     store.del(KEYS.xml); store.del(KEYS.xmlTarget); xml = null; xmlTarget = null;
-    $("xmlFile").value = ""; $("xmlFile").classList.remove("hidden"); $("clearXml").classList.add("hidden");
+    idbSet("xmlHandle", undefined).catch(() => {});
+    $("xmlFile").value = ""; $("pickXml").classList.remove("hidden"); $("clearXml").classList.add("hidden");
+    $("xmlMode").textContent = "";
     $("xmlPicker").classList.add("hidden"); $("xmlTree").innerHTML = "";
     $("xmlBadge").textContent = "Not loaded"; $("xmlBadge").className = "badge no";
     setMsg($("xmlMsg"), "", ""); updateReady();
@@ -321,7 +343,13 @@
     setMsg($("csvMsg"), "The previously saved file was not read correctly (it is an Excel file). Please load it again.", "warn");
   }
   const xc = loadXmlConfig();
-  if (xc.xml) { xml = xc.xml; xmlTarget = xc.target; showXml(); }
+  if (xc.xml) {
+    xml = xc.xml; xmlTarget = xc.target; showXml();
+    IdFinder.idbGet("xmlHandle").then(h => {
+      $("xmlMode").textContent = h ? "✓ Connected to " + h.name + " – the result is saved directly into this file."
+        : "Not connected to a file on disk – the Enter F screen will download an updated copy. Use Replace XML… to connect the file.";
+    });
+  }
   updateReady();
 })();
 </script>
