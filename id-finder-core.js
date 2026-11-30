@@ -8,7 +8,9 @@
     legacyName: "idFinder.csvName",
     idCol: "idFinder.idCol",
     headerMode: "idFinder.headerMode", // "auto" | "yes" | "no"
-    lastF: "idFinder.lastF"
+    lastF: "idFinder.lastF",
+    xml: "idFinder.xml",              // JSON: { name, text }
+    xmlTarget: "idFinder.xmlTarget"   // JSON: { path: [childIndex...], tags: [...], attr: name|null }
   };
 
   const store = {
@@ -280,7 +282,93 @@
     tableEl.appendChild(trh); tableEl.appendChild(trd);
   }
 
+  /* ---------- XML template ---------- */
+  async function readXmlFile(file) {
+    const u8 = new Uint8Array(await file.arrayBuffer());
+    let enc = "utf-8";
+    if (u8[0] === 0xFF && u8[1] === 0xFE) enc = "utf-16le";
+    else if (u8[0] === 0xFE && u8[1] === 0xFF) enc = "utf-16be";
+    else {
+      const head = new TextDecoder("latin1").decode(u8.subarray(0, 200));
+      const m = head.match(/<\?xml[^>]*encoding=["']([^"']+)["']/i);
+      if (m) enc = m[1].toLowerCase();
+    }
+    let text;
+    try { text = new TextDecoder(enc).decode(u8); } catch (e) { text = new TextDecoder("utf-8").decode(u8); }
+    text = text.replace(/^﻿/, "");
+    parseXml(text); // validate
+    return text;
+  }
+
+  function parseXml(text) {
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    const err = doc.getElementsByTagName("parsererror")[0];
+    if (err) throw new Error("The XML file is not valid: " + err.textContent.split("\n")[0].slice(0, 160));
+    return doc;
+  }
+
+  const elemChildren = (el) => Array.from(el.children);
+
+  /* Path of an element = indices among element children, starting at the root element. */
+  function pathOf(el) {
+    const path = [], tags = [], parts = [];
+    const label = (e) => {
+      const p = e.parentNode;
+      if (!p || p.nodeType !== 1) return e.nodeName;
+      const same = elemChildren(p).filter(c => c.nodeName === e.nodeName);
+      return same.length > 1 ? e.nodeName + "[" + (same.indexOf(e) + 1) + "]" : e.nodeName;
+    };
+    while (el && el.parentNode && el.parentNode.nodeType === 1) {
+      path.unshift(elemChildren(el.parentNode).indexOf(el)); tags.unshift(el.nodeName); parts.unshift(label(el));
+      el = el.parentNode;
+    }
+    tags.unshift(el.nodeName); parts.unshift(el.nodeName);
+    return { path, tags, label: "/" + parts.join("/") };
+  }
+
+  function resolveTarget(doc, target) {
+    let el = doc.documentElement;
+    if (!el || el.nodeName !== target.tags[0]) return null;
+    for (let i = 0; i < target.path.length; i++) {
+      el = elemChildren(el)[target.path[i]];
+      if (!el || el.nodeName !== target.tags[i + 1]) return null;
+    }
+    if (target.attr && !el.hasAttribute(target.attr)) return null;
+    return el;
+  }
+
+  function describeTarget(target) {
+    // e.g. /Config/Channels/Channel[3]/@index   (position shown when needed is approximate; full index path kept internally)
+    const base = target.label || "/" + target.tags.join("/");
+    return base + (target.attr ? "/@" + target.attr : "");
+  }
+
+  function currentValue(el, target) {
+    return target.attr ? el.getAttribute(target.attr) : el.textContent;
+  }
+
+  /* Write value into the XML text and return the new text (keeps the XML declaration). */
+  function applyToXml(text, target, value) {
+    const doc = parseXml(text);
+    const el = resolveTarget(doc, target);
+    if (!el) throw new Error("The selected XML location no longer exists – choose it again in Settings.");
+    if (target.attr) el.setAttribute(target.attr, value);
+    else el.textContent = value;
+    let out = new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, "");
+    const decl = text.match(/^\s*<\?xml[^>]*\?>\s*/);   // keep the original declaration and line break
+    if (decl) out = decl[0].replace(/^\s+/, "").replace(/encoding=["'][^"']*["']/i, 'encoding="UTF-8"') + out;
+    return out;
+  }
+
+  function loadXmlConfig() {
+    let xml = null, target = null;
+    try { xml = JSON.parse(store.get(KEYS.xml) || "null"); } catch (e) {}
+    try { target = JSON.parse(store.get(KEYS.xmlTarget) || "null"); } catch (e) {}
+    return { xml, target };
+  }
+
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
-                      loadConfig, findRow, previousRow, renderRow };
+                      loadConfig, findRow, previousRow, renderRow,
+                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, loadXmlConfig };
 })(window);

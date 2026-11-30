@@ -12,7 +12,7 @@
   <header class="hero">
     <div>
       <h1>Settings</h1>
-      <p>Formula and data file – set them up once</p>
+      <p>Formula, data file and XML – set them up once</p>
     </div>
     <a class="pill" href="id-finder.html">← Back to Enter F</a>
   </header>
@@ -59,9 +59,28 @@
   </section>
 
   <section class="card">
+    <h2>3. XML file <span id="xmlBadge" class="badge no">Not loaded</span></h2>
+    <p class="muted">The <b>Index to xml</b> result will be written into this XML. Load the file, then <b>click the exact place</b>
+      in the tree below where the number should go – an element's text or one of its attributes.</p>
+    <div class="row">
+      <input id="xmlFile" type="file" accept=".xml,text/xml,application/xml">
+      <button id="clearXml" class="danger hidden">Replace XML…</button>
+    </div>
+    <div id="xmlPicker" class="hidden">
+      <div class="target-box" id="targetBox">No location selected yet – click a value in the tree.</div>
+      <div class="row" style="margin:10px 0">
+        <input id="xmlFilter" type="text" class="grow" placeholder="Filter: type a tag, attribute or value to find it">
+      </div>
+      <div id="xmlTree" class="xml-tree"></div>
+      <p id="xmlInfo" class="muted"></p>
+    </div>
+    <div id="xmlMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
     <h2>Status</h2>
     <div id="readyMsg" class="msg"></div>
-    <p class="muted">Once the formula and file are saved, users only need the <a class="link" href="id-finder.html">Enter F</a> screen.</p>
+    <p class="muted">Once everything is saved, users only need the <a class="link" href="id-finder.html">Enter F</a> screen.</p>
   </section>
 </main>
 
@@ -69,13 +88,17 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw } = IdFinder;
+  const { KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
+          readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, loadXmlConfig } = IdFinder;
   let compiled = null, table = null, raw = null, fileName = null;
+  let xml = null, xmlTarget = null;
 
   function updateReady() {
     const ok = compiled && table;
-    setMsg($("readyMsg"), ok ? "All set. You can go to the Enter F screen."
-      : "Missing: " + [!compiled && "formula", !table && "data file"].filter(Boolean).join(" and "), ok ? "ok" : "warn");
+    const xmlNote = !xml ? " (No XML loaded – the result will only be shown, not written to XML.)"
+      : !xmlTarget ? " (XML loaded, but no location selected yet.)" : "";
+    setMsg($("readyMsg"), ok ? "All set. You can go to the Enter F screen." + xmlNote
+      : "Missing: " + [!compiled && "formula", !table && "data file"].filter(Boolean).join(" and "), ok ? (xmlNote ? "warn" : "ok") : "warn");
   }
 
   /* ---------- Formula ---------- */
@@ -184,6 +207,106 @@
     updateReady();
   });
 
+  /* ---------- XML ---------- */
+  const MAX_NODES = 4000;
+  function chip(text, cls, target, title) {
+    const b = document.createElement("span");
+    b.className = "xchip " + cls; b.textContent = text; if (title) b.title = title;
+    b.addEventListener("click", () => selectTarget(target));
+    b.dataset.key = JSON.stringify(target);
+    return b;
+  }
+
+  function renderXmlTree() {
+    const tree = $("xmlTree"); tree.innerHTML = "";
+    let doc;
+    try { doc = parseXml(xml.text); } catch (e) { setMsg($("xmlMsg"), e.message, "err"); return; }
+    let count = 0;
+    const walk = (el, depth) => {
+      if (count++ >= MAX_NODES) return;
+      const row = document.createElement("div");
+      row.className = "xrow"; row.style.paddingLeft = (depth * 18 + 6) + "px";
+      const p = pathOf(el);
+      const tag = document.createElement("span"); tag.className = "xtag"; tag.textContent = "<" + el.nodeName + ">";
+      row.appendChild(tag);
+      let search = el.nodeName;
+      Array.from(el.attributes).forEach(a => {
+        row.appendChild(chip(a.name + '="' + a.value + '"', "xattr", { path: p.path, tags: p.tags, label: p.label, attr: a.name }, "Click to write the number into this attribute"));
+        search += " " + a.name + " " + a.value;
+      });
+      const kids = Array.from(el.children);
+      if (!kids.length) {
+        const txt = el.textContent.trim();
+        row.appendChild(chip(txt === "" ? "(empty text)" : txt, "xtext", { path: p.path, tags: p.tags, label: p.label, attr: null }, "Click to write the number as this element's text"));
+        search += " " + txt;
+      }
+      row.dataset.search = search.toLowerCase();
+      tree.appendChild(row);
+      kids.forEach(k => walk(k, depth + 1));
+    };
+    walk(doc.documentElement, 0);
+    $("xmlInfo").textContent = "File: " + xml.name + (count > MAX_NODES ? " · showing the first " + MAX_NODES + " elements – use the filter to find others" : "");
+    markSelected();
+    applyFilter();
+  }
+
+  function markSelected() {
+    const key = xmlTarget ? JSON.stringify(xmlTarget) : null;
+    document.querySelectorAll("#xmlTree .xchip").forEach(c => c.classList.toggle("sel", c.dataset.key === key));
+    const box = $("targetBox");
+    if (!xmlTarget) { box.textContent = "No location selected yet – click a value in the tree."; box.className = "target-box"; return; }
+    let cur = "";
+    try { const el = resolveTarget(parseXml(xml.text), xmlTarget); cur = el ? currentValue(el, xmlTarget) : null; } catch (e) {}
+    box.className = "target-box set";
+    box.innerHTML = "";
+    const k = document.createElement("div"); k.className = "k"; k.textContent = "The number will be written to:";
+    const v = document.createElement("div"); v.className = "v"; v.textContent = describeTarget(xmlTarget);
+    const c = document.createElement("div"); c.className = "muted";
+    c.textContent = cur === null ? "⚠ This location was not found in the current XML – choose again." : "Current value in the file: " + (cur === "" ? "(empty)" : cur);
+    box.append(k, v, c);
+  }
+
+  function selectTarget(t) {
+    xmlTarget = t;
+    store.set(KEYS.xmlTarget, JSON.stringify(t));
+    markSelected(); updateReady();
+    setMsg($("xmlMsg"), "Location saved.", "ok");
+  }
+
+  function applyFilter() {
+    const q = $("xmlFilter").value.trim().toLowerCase();
+    document.querySelectorAll("#xmlTree .xrow").forEach(r => r.classList.toggle("hidden", q !== "" && !r.dataset.search.includes(q)));
+  }
+  $("xmlFilter").addEventListener("input", applyFilter);
+
+  function showXml() {
+    $("xmlBadge").textContent = "Saved"; $("xmlBadge").className = "badge ok";
+    $("xmlFile").classList.add("hidden"); $("clearXml").classList.remove("hidden");
+    $("xmlPicker").classList.remove("hidden");
+    renderXmlTree(); updateReady();
+  }
+
+  $("xmlFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    try {
+      const text = await readXmlFile(file);
+      const data = { name: file.name, text };
+      if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
+      xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
+      setMsg($("xmlMsg"), "XML loaded and saved. Now click where the number should go.", "ok");
+      showXml();
+    } catch (e) { $("xmlFile").value = ""; setMsg($("xmlMsg"), e.message, "err"); }
+  });
+
+  $("clearXml").addEventListener("click", () => {
+    if (!confirm("Replace the saved XML file? The selected location will be cleared.")) return;
+    store.del(KEYS.xml); store.del(KEYS.xmlTarget); xml = null; xmlTarget = null;
+    $("xmlFile").value = ""; $("xmlFile").classList.remove("hidden"); $("clearXml").classList.add("hidden");
+    $("xmlPicker").classList.add("hidden"); $("xmlTree").innerHTML = "";
+    $("xmlBadge").textContent = "Not loaded"; $("xmlBadge").className = "badge no";
+    setMsg($("xmlMsg"), "", ""); updateReady();
+  });
+
   /* ---------- Restore ---------- */
   $("headerMode").value = store.get(KEYS.headerMode) || "auto";
   const cfg = IdFinder.loadConfig();
@@ -197,6 +320,8 @@
     clearData();
     setMsg($("csvMsg"), "The previously saved file was not read correctly (it is an Excel file). Please load it again.", "warn");
   }
+  const xc = loadXmlConfig();
+  if (xc.xml) { xml = xc.xml; xmlTarget = xc.target; showXml(); }
   updateReady();
 })();
 </script>

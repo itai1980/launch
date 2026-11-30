@@ -35,7 +35,11 @@
   <section id="result" class="answer hidden">
     <div class="k">Index to xml</div>
     <div class="v" id="rIndex"></div>
-    <button id="copy" class="secondary">Copy</button>
+    <div class="actions">
+      <button id="downloadXml" class="hidden">⬇ Download XML</button>
+      <button id="copy" class="secondary">Copy</button>
+    </div>
+    <div id="xmlNote" class="xml-note"></div>
   </section>
 </main>
 
@@ -43,7 +47,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyToXml, describeTarget } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -56,6 +60,8 @@
     return;
   }
 
+  const xc = loadXmlConfig();
+  const xmlReady = !!(xc.xml && xc.target);
   $("sFormula").textContent = "ID = " + cfg.formulaSrc;
   $("main").classList.remove("hidden");
 
@@ -81,8 +87,23 @@
     setMsg(msg, "", "");
     $("rIndex").textContent = String(prevN);
     $("copy").textContent = "Copy";
+    $("downloadXml").classList.toggle("hidden", !xmlReady);
+    $("xmlNote").textContent = xmlReady ? "Will be written to " + describeTarget(xc.target) + " in " + xc.xml.name
+      : "No XML location set in Settings – the number is not written to any XML.";
     $("result").classList.remove("hidden");
   }
+
+  $("downloadXml").addEventListener("click", () => {
+    try {
+      const out = applyToXml(xc.xml.text, xc.target, $("rIndex").textContent);
+      const url = URL.createObjectURL(new Blob([out], { type: "application/xml" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = xc.xml.name || "output.xml";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      $("xmlNote").textContent = "✓ Downloaded " + a.download + " with " + describeTarget(xc.target) + " = " + $("rIndex").textContent;
+    } catch (e) { $("xmlNote").textContent = "⚠ " + e.message; }
+  });
 
   $("copy").addEventListener("click", () => {
     const v = $("rIndex").textContent;

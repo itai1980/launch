@@ -92,3 +92,22 @@ a.pill:hover { filter: brightness(.97); }
 .formula-chip .k { font-size: .75rem; font-weight: 800; color: #fff; padding: 3px 10px; border-radius: 99px;
   background: linear-gradient(135deg, var(--accent), var(--accent2)); }
 .formula-chip .v { font-family: ui-monospace, Consolas, monospace; font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
+
+/* ===== XML picker ===== */
+.xml-tree { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); padding: 6px 0; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+.xrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 8px; }
+.xrow:hover { background: var(--soft); }
+.xtag { color: var(--accent2); font-weight: 700; }
+.xchip { cursor: pointer; padding: 1px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+  max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: border-color .12s, background .12s; }
+.xchip:hover { border-color: var(--accent); }
+.xchip.xattr { color: var(--warn); }
+.xchip.xtext { color: var(--text); }
+.xchip.sel { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
+.target-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1.5px dashed var(--border); color: var(--muted); }
+.target-box.set { border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--soft); color: var(--text); }
+.target-box .k { font-size: .8rem; font-weight: 700; color: var(--muted); }
+.target-box .v { font-family: ui-monospace, Consolas, monospace; font-weight: 800; font-size: 1.05rem; color: var(--accent); overflow-wrap: anywhere; }
+.answer .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.answer .xml-note { margin-top: 12px; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
