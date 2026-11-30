@@ -119,16 +119,9 @@
     return { idx: -1, closest: best >= 0 ? table.rows[best][idCol] : null };
   }
 
-  /* ---------- Plot ---------- */
-  function drawRow(svg, tableEl, table, rIdx, idc) {
+  /* ---------- Row table ---------- */
+  function renderRow(tableEl, table, rIdx) {
     const row = table.rows[rIdx];
-    const pts = [];
-    table.headers.forEach((h, i) => {
-      if (i === idc) return;
-      const v = toNum(row[i]);
-      if (isFinite(v)) pts.push({ label: h, v });
-    });
-
     tableEl.innerHTML = "";
     const trh = document.createElement("tr"), trd = document.createElement("tr");
     table.headers.forEach((h, i) => {
@@ -136,53 +129,8 @@
       const td = document.createElement("td"); td.textContent = row[i] ?? ""; trd.appendChild(td);
     });
     tableEl.appendChild(trh); tableEl.appendChild(trd);
-
-    const NS = "http://www.w3.org/2000/svg";
-    svg.innerHTML = "";
-    const el = (name, attrs, text) => {
-      const n = document.createElementNS(NS, name);
-      for (const k in attrs) n.setAttribute(k, attrs[k]);
-      if (text != null) n.textContent = text;
-      svg.appendChild(n); return n;
-    };
-    const W = 900, H = 420, L = 70, R = 20, T = 30, B = 70;
-    const css = getComputedStyle(document.documentElement);
-    const cText = css.getPropertyValue("--muted").trim(), cGrid = css.getPropertyValue("--grid").trim(),
-          cLine = css.getPropertyValue("--line").trim(), cMain = css.getPropertyValue("--text").trim();
-
-    el("text", { x: W / 2, y: 18, "text-anchor": "middle", fill: cMain, "font-size": 15, "font-weight": 700 },
-      "שורה " + (rIdx + 2) + " (ID = " + row[idc] + ")");
-
-    if (!pts.length) {
-      el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: cText, "font-size": 14 }, "אין ערכים מספריים בשורה זו");
-      return;
-    }
-    let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
-    if (lo === hi) { lo -= 1; hi += 1; }
-    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-    const x = (i) => pts.length === 1 ? (L + (W - L - R) / 2) : L + i * (W - L - R) / (pts.length - 1);
-    const y = (v) => T + (hi - v) * (H - T - B) / (hi - lo);
-
-    for (let k = 0; k <= 6; k++) {
-      const v = lo + (hi - lo) * k / 6, yy = y(v);
-      el("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: cGrid, "stroke-width": 1 });
-      el("text", { x: L - 8, y: yy + 4, "text-anchor": "end", fill: cText, "font-size": 11 }, +v.toPrecision(4));
-    }
-    const step = Math.max(1, Math.ceil(pts.length / 20));
-    pts.forEach((p, i) => {
-      if (i % step) return;
-      const xx = x(i), yy = H - B + 14;
-      el("text", { x: xx, y: yy, "text-anchor": "end", fill: cText, "font-size": 11,
-        transform: "rotate(-40 " + xx + " " + yy + ")" }, p.label.length > 14 ? p.label.slice(0, 13) + "…" : p.label);
-    });
-    el("polyline", { points: pts.map((p, i) => x(i) + "," + y(p.v)).join(" "), fill: "none",
-      stroke: cLine, "stroke-width": 2, "stroke-linejoin": "round" });
-    pts.forEach((p, i) => {
-      const c = el("circle", { cx: x(i), cy: y(p.v), r: pts.length > 60 ? 2 : 4, fill: cLine });
-      const tt = document.createElementNS(NS, "title"); tt.textContent = p.label + ": " + p.v; c.appendChild(tt);
-    });
   }
 
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, parseCSV, guessIdCol,
-                      toNum, fmt, loadConfig, findRow, drawRow };
+                      toNum, fmt, loadConfig, findRow, renderRow };
 })(window);

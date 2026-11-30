@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>איתור ID ופלוט שורה</title>
+<title>איתור ID</title>
 <link rel="stylesheet" href="id-finder.css">
 </head>
 <body>
@@ -27,7 +27,7 @@
     <div class="row">
       <label for="fInput">F =</label>
       <input id="fInput" class="ltr" type="number" step="any" placeholder="מספר" autofocus>
-      <button id="run">חשב והצג פלוט</button>
+      <button id="run">חשב והצג שורה</button>
     </div>
     <div id="runMsg" class="msg"></div>
 
@@ -35,9 +35,8 @@
       <div class="result-grid">
         <div class="stat"><div class="k">ID מחושב</div><div class="v" id="rId"></div></div>
         <div class="stat"><div class="k">שורה עם ה-ID</div><div class="v" id="rRow"></div></div>
-        <div class="stat"><div class="k">שורה בפלוט (אחת פחות)</div><div class="v" id="rPlotRow"></div></div>
+        <div class="stat"><div class="k">שורה מוצגת (אחת פחות)</div><div class="v" id="rPlotRow"></div></div>
       </div>
-      <svg id="chart" viewBox="0 0 900 420" role="img" aria-label="פלוט השורה"></svg>
       <div class="table-wrap"><table id="rowTable"></table></div>
     </div>
   </section>
@@ -47,7 +46,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, drawRow } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, renderRow } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -90,7 +89,7 @@
     $("rPlotRow").textContent = String(plotIdx + 2);
     setMsg(msg, "", "");
     $("result").classList.remove("hidden");
-    drawRow($("chart"), $("rowTable"), t, plotIdx, idc);
+    renderRow($("rowTable"), t, plotIdx);
   }
 
   $("run").addEventListener("click", run);
