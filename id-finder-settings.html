@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הגדרות איתור ID</title>
+<link rel="stylesheet" href="id-finder.css">
+</head>
+<body>
+<main>
+  <nav class="top">
+    <h1>הגדרות: נוסחה וקובץ CSV</h1>
+    <a class="link" href="id-finder.html">← למסך הזנת F</a>
+  </nav>
+
+  <section class="card">
+    <h2>1. נוסחה <span id="formulaBadge" class="badge no">לא נשמרה</span></h2>
+    <div class="row">
+      <label for="formula">ID =</label>
+      <input id="formula" class="ltr grow" type="text" placeholder="לדוגמה: 2*F + 3   או   round(F/0.5)">
+      <button id="saveFormula">שמור נוסחה</button>
+      <button id="unlockFormula" class="danger hidden">שנה נוסחה…</button>
+    </div>
+    <p class="muted">המשתנה הוא <b>F</b>. מותר: + − * / ^ ( ) ופונקציות כמו round, floor, ceil, abs, sqrt, log, log10, exp, sin, cos, pow, min, max, PI.
+      לאחר השמירה הנוסחה ננעלת ונשמרת בדפדפן.</p>
+    <div class="row">
+      <label for="testF">בדיקה: F =</label>
+      <input id="testF" class="ltr" type="number" step="any" style="width:120px">
+      <span class="muted">→ ID =</span> <b id="testOut" class="ltr">—</b>
+    </div>
+    <div id="formulaMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. קובץ CSV <span id="csvBadge" class="badge no">לא נטען</span></h2>
+    <div class="row">
+      <input id="csvFile" type="file" accept=".csv,text/csv,.txt">
+      <button id="clearCsv" class="danger hidden">החלף קובץ…</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label for="idCol">עמודת ID:</label>
+      <select id="idCol" disabled></select>
+    </div>
+    <p id="csvInfo" class="muted"></p>
+    <div id="csvMsg" class="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>מצב</h2>
+    <div id="readyMsg" class="msg"></div>
+    <p class="muted">לאחר שהנוסחה והקובץ שמורים, המשתמש עובד רק במסך <a class="link" href="id-finder.html">הזנת F</a>.</p>
+  </section>
+</main>
+
+<script src="id-finder-core.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { KEYS, store, $, setMsg, compileFormula, parseCSV, guessIdCol, fmt } = IdFinder;
+  let compiled = null, table = null;
+
+  function updateReady() {
+    const ok = compiled && table;
+    setMsg($("readyMsg"), ok ? "הכול מוגדר. אפשר לעבור למסך הזנת F."
+      : "חסר: " + [!compiled && "נוסחה", !table && "קובץ CSV"].filter(Boolean).join(" ו"), ok ? "ok" : "warn");
+  }
+
+  /* ---------- Formula ---------- */
+  function showFormulaState() {
+    const locked = store.get(KEYS.formula) !== null;
+    $("formula").readOnly = locked;
+    $("saveFormula").classList.toggle("hidden", locked);
+    $("unlockFormula").classList.toggle("hidden", !locked);
+    $("formulaBadge").textContent = locked ? "שמורה ונעולה" : "לא נשמרה";
+    $("formulaBadge").className = "badge " + (locked ? "ok" : "no");
+    updateReady();
+  }
+
+  function updateTest() {
+    const F = Number($("testF").value);
+    let f = compiled;
+    if (!f) { try { f = compileFormula($("formula").value); } catch (e) { f = null; } }
+    if (!f || $("testF").value === "" || !isFinite(F)) { $("testOut").textContent = "—"; return; }
+    try { const v = f(F); $("testOut").textContent = isFinite(v) ? fmt(v) : String(v); }
+    catch (e) { $("testOut").textContent = "שגיאה"; }
+  }
+  $("testF").addEventListener("input", updateTest);
+  $("formula").addEventListener("input", updateTest);
+
+  $("saveFormula").addEventListener("click", () => {
+    const src = $("formula").value.trim();
+    try {
+      compiled = compileFormula(src);
+      if (!store.set(KEYS.formula, src)) throw new Error("לא ניתן לשמור בדפדפן");
+      $("formula").value = src;
+      setMsg($("formulaMsg"), "הנוסחה נשמרה.", "ok");
+    } catch (e) { compiled = null; setMsg($("formulaMsg"), e.message, "err"); }
+    showFormulaState(); updateTest();
+  });
+
+  $("unlockFormula").addEventListener("click", () => {
+    if (!confirm("לשנות את הנוסחה השמורה? הנוסחה הקיימת תימחק.")) return;
+    store.del(KEYS.formula); compiled = null;
+    setMsg($("formulaMsg"), "", "");
+    showFormulaState(); $("formula").focus();
+  });
+
+  /* ---------- CSV ---------- */
+  function showTable(name, fromStorage) {
+    const sel = $("idCol");
+    sel.innerHTML = "";
+    table.headers.forEach((h, i) => {
+      const o = document.createElement("option"); o.value = i; o.textContent = h; sel.appendChild(o);
+    });
+    let idc = parseInt(store.get(KEYS.idCol), 10);
+    if (!(idc >= 0 && idc < table.headers.length)) idc = guessIdCol(table.headers);
+    sel.value = String(idc); store.set(KEYS.idCol, String(idc));
+    sel.disabled = false;
+    $("csvBadge").textContent = "שמור"; $("csvBadge").className = "badge ok";
+    $("csvFile").classList.add("hidden"); $("clearCsv").classList.remove("hidden");
+    $("csvInfo").textContent = (name ? "קובץ: " + name + " · " : "") +
+      table.rows.length + " שורות נתונים · " + table.headers.length + " עמודות";
+    if (!fromStorage) setMsg($("csvMsg"), "הקובץ נטען ונשמר. בפעם הבאה הוא ייטען אוטומטית.", "ok");
+    updateReady();
+  }
+
+  $("csvFile").addEventListener("change", (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result);
+      try { table = parseCSV(text); }
+      catch (e) { table = null; setMsg($("csvMsg"), e.message, "err"); updateReady(); return; }
+      store.del(KEYS.idCol);
+      if (!store.set(KEYS.csv, text) || !store.set(KEYS.csvName, file.name)) {
+        store.del(KEYS.csv); store.del(KEYS.csvName); table = null;
+        setMsg($("csvMsg"), "הקובץ גדול מדי לשמירה בדפדפן (בערך עד 5MB).", "err");
+        updateReady(); return;
+      }
+      showTable(file.name, false);
+    };
+    reader.onerror = () => setMsg($("csvMsg"), "שגיאה בקריאת הקובץ", "err");
+    reader.readAsText(file);
+  });
+
+  $("idCol").addEventListener("change", () => store.set(KEYS.idCol, $("idCol").value));
+
+  $("clearCsv").addEventListener("click", () => {
+    if (!confirm("להחליף את קובץ ה-CSV השמור?")) return;
+    [KEYS.csv, KEYS.csvName, KEYS.idCol].forEach(store.del);
+    table = null;
+    $("idCol").innerHTML = ""; $("idCol").disabled = true;
+    $("csvFile").value = ""; $("csvFile").classList.remove("hidden");
+    $("clearCsv").classList.add("hidden");
+    $("csvBadge").textContent = "לא נטען"; $("csvBadge").className = "badge no";
+    $("csvInfo").textContent = ""; setMsg($("csvMsg"), "", "");
+    updateReady();
+  });
+
+  /* ---------- Restore ---------- */
+  const cfg = IdFinder.loadConfig();
+  if (cfg.formulaSrc !== null) $("formula").value = cfg.formulaSrc;
+  compiled = cfg.formula;
+  table = cfg.table;
+  if (cfg.errors.length) setMsg($("formulaMsg"), cfg.errors.join(" · "), "err");
+  showFormulaState();
+  if (table) showTable(cfg.csvName, true);
+  updateReady();
+})();
+</script>
+</body>
+</html>

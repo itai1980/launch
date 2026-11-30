@@ -4,96 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>איתור ID ופלוט שורה</title>
-<style>
-  :root {
-    --bg: #f4f6f9; --card: #ffffff; --text: #1d2330; --muted: #5d6778;
-    --border: #d8dde6; --accent: #2f6fdf; --accent-text: #ffffff;
-    --ok: #1d8a4e; --err: #c33a3a; --warn: #a76a00; --grid: #e6e9ef; --line: #2f6fdf;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #14171d; --card: #1d2129; --text: #e7eaf0; --muted: #9aa3b2;
-      --border: #333a46; --accent: #5b92f0; --accent-text: #0b0f16;
-      --ok: #4cc283; --err: #ef6b6b; --warn: #e0a640; --grid: #2a303b; --line: #6ea2ff;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font-family: system-ui, "Segoe UI", Arial, sans-serif; line-height: 1.5; }
-  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 1.5rem; margin: 0 0 16px; }
-  h2 { font-size: 1.1rem; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-    padding: 16px; margin-bottom: 16px; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  label { font-weight: 600; }
-  input[type=text], input[type=number], select {
-    font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
-    background: var(--bg); color: var(--text); min-width: 0; }
-  input.ltr { direction: ltr; text-align: left; font-family: ui-monospace, Consolas, monospace; }
-  input[readonly] { opacity: .8; }
-  button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent);
-    background: var(--accent); color: var(--accent-text); cursor: pointer; font-weight: 600; }
-  button.secondary { background: transparent; color: var(--accent); }
-  button.danger { background: transparent; color: var(--err); border-color: var(--err); font-weight: 500; }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  .muted { color: var(--muted); font-size: .9rem; }
-  .badge { font-size: .75rem; padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor; font-weight: 600; }
-  .badge.ok { color: var(--ok); } .badge.no { color: var(--muted); }
-  .msg { margin-top: 10px; font-weight: 600; }
-  .msg.ok { color: var(--ok); } .msg.err { color: var(--err); } .msg.warn { color: var(--warn); }
-  .grow { flex: 1 1 220px; }
-  .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
-  .stat { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
-  .stat .k { font-size: .8rem; color: var(--muted); }
-  .stat .v { font-size: 1.15rem; font-weight: 700; direction: ltr; text-align: right; overflow-wrap: anywhere; }
-  .table-wrap { overflow-x: auto; margin-top: 10px; }
-  table { border-collapse: collapse; font-size: .85rem; direction: ltr; }
-  th, td { border: 1px solid var(--border); padding: 4px 8px; white-space: nowrap; }
-  th { background: var(--bg); }
-  #chart { width: 100%; height: auto; display: block; direction: ltr; }
-  .hidden { display: none !important; }
-</style>
+<link rel="stylesheet" href="id-finder.css">
 </head>
 <body>
 <main>
-  <h1>איתור ID לפי F ופלוט השורה הקודמת</h1>
+  <nav class="top">
+    <h1>הזנת F</h1>
+    <a class="link" href="id-finder-settings.html">הגדרות ⚙</a>
+  </nav>
 
-  <!-- 1. Formula -->
-  <section class="card">
-    <h2>1. נוסחה <span id="formulaBadge" class="badge no">לא נשמרה</span></h2>
-    <div class="row">
-      <label for="formula">ID =</label>
-      <input id="formula" class="ltr grow" type="text" placeholder="לדוגמה: 2*F + 3   או   round(F/0.5)">
-      <button id="saveFormula">שמור נוסחה</button>
-      <button id="unlockFormula" class="danger hidden">שנה נוסחה…</button>
-    </div>
-    <p class="muted">המשתנה הוא <b>F</b>. מותר: + − * / ^ ( ) ופונקציות כמו round, floor, ceil, abs, sqrt, log, log10, exp, sin, cos, pow, min, max, PI.
-      לאחר השמירה הנוסחה ננעלת ונשמרת בדפדפן.</p>
-    <div id="formulaMsg" class="msg"></div>
+  <section id="notReady" class="card hidden">
+    <div id="notReadyMsg" class="msg warn"></div>
+    <p><a class="link" href="id-finder-settings.html">← מעבר לדף ההגדרות</a></p>
   </section>
 
-  <!-- 2. CSV -->
-  <section class="card">
-    <h2>2. קובץ CSV <span id="csvBadge" class="badge no">לא נטען</span></h2>
-    <div class="row">
-      <input id="csvFile" type="file" accept=".csv,text/csv,.txt">
-      <button id="clearCsv" class="danger hidden">החלף קובץ…</button>
+  <section id="main" class="card hidden">
+    <div class="summary">
+      <span class="k">נוסחה:</span><span class="v" id="sFormula"></span>
+      <span class="k">קובץ:</span><span class="v" id="sFile"></span>
     </div>
-    <div class="row" style="margin-top:10px">
-      <label for="idCol">עמודת ID:</label>
-      <select id="idCol" disabled></select>
-    </div>
-    <p id="csvInfo" class="muted"></p>
-    <div id="csvMsg" class="msg"></div>
-  </section>
-
-  <!-- 3. Input F -->
-  <section class="card">
-    <h2>3. הזנת F</h2>
+    <hr style="border:0;border-top:1px solid var(--border);margin:14px 0">
     <div class="row">
       <label for="fInput">F =</label>
-      <input id="fInput" class="ltr" type="number" step="any" placeholder="מספר">
+      <input id="fInput" class="ltr" type="number" step="any" placeholder="מספר" autofocus>
       <button id="run">חשב והצג פלוט</button>
     </div>
     <div id="runMsg" class="msg"></div>
@@ -110,296 +43,59 @@
   </section>
 </main>
 
+<script src="id-finder-core.js"></script>
 <script>
 (function () {
   "use strict";
-  const KEY_FORMULA = "idFinder.formula";
-  const KEY_CSV = "idFinder.csv";
-  const KEY_CSVNAME = "idFinder.csvName";
-  const KEY_IDCOL = "idFinder.idCol";
-  const KEY_LASTF = "idFinder.lastF";
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, drawRow } = IdFinder;
+  const cfg = IdFinder.loadConfig();
 
-  const $ = (id) => document.getElementById(id);
-  const store = {
-    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
-    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
-  };
-  function setMsg(el, text, kind) { el.textContent = text || ""; el.className = "msg " + (kind || ""); }
-
-  /* ---------- Formula ---------- */
-  const MATH_NAMES = ["round","floor","ceil","abs","sqrt","log","log10","log2","exp","sin","cos","tan",
-    "asin","acos","atan","atan2","pow","min","max","sign","trunc","PI","E"];
-  let compiled = null;
-
-  function compileFormula(src) {
-    const s = src.trim();
-    if (!s) throw new Error("הנוסחה ריקה");
-    if (!/^[0-9A-Za-z_+\-*/^%().,\s]*$/.test(s)) throw new Error("תווים לא חוקיים בנוסחה");
-    const words = s.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
-    for (const w of words) {
-      if (w !== "F" && !MATH_NAMES.includes(w)) throw new Error("שם לא מוכר בנוסחה: " + w);
-    }
-    if (!/\bF\b/.test(s)) throw new Error("הנוסחה חייבת להכיל את המשתנה F");
-    const js = s.replace(/\^/g, "**");
-    const fn = new Function("F", "M", "const {" + MATH_NAMES.join(",") +
-      "} = M; return (" + js + ");");
-    const M = Object.assign({}, Math, { PI: Math.PI, E: Math.E });
-    const f = (F) => fn(F, M);
-    const test = f(1);
-    if (typeof test !== "number") throw new Error("הנוסחה לא מחזירה מספר");
-    return f;
+  const missing = [];
+  if (!cfg.formula) missing.push("נוסחה");
+  if (!cfg.table) missing.push("קובץ CSV");
+  if (missing.length) {
+    setMsg($("notReadyMsg"), (cfg.errors.length ? cfg.errors.join(" · ") + " · " : "") +
+      "חסר בהגדרות: " + missing.join(" ו") + ".", "warn");
+    $("notReady").classList.remove("hidden");
+    return;
   }
 
-  function showFormulaState() {
-    const saved = store.get(KEY_FORMULA);
-    const locked = saved !== null;
-    $("formula").readOnly = locked;
-    $("saveFormula").classList.toggle("hidden", locked);
-    $("unlockFormula").classList.toggle("hidden", !locked);
-    $("formulaBadge").textContent = locked ? "שמורה ונעולה" : "לא נשמרה";
-    $("formulaBadge").className = "badge " + (locked ? "ok" : "no");
-  }
-
-  $("saveFormula").addEventListener("click", () => {
-    const src = $("formula").value;
-    try {
-      compiled = compileFormula(src);
-      if (!store.set(KEY_FORMULA, src.trim())) throw new Error("לא ניתן לשמור בדפדפן");
-      $("formula").value = src.trim();
-      setMsg($("formulaMsg"), "הנוסחה נשמרה.", "ok");
-    } catch (e) { compiled = null; setMsg($("formulaMsg"), e.message, "err"); }
-    showFormulaState();
-  });
-
-  $("unlockFormula").addEventListener("click", () => {
-    if (!confirm("לשנות את הנוסחה השמורה? הנוסחה הקיימת תימחק.")) return;
-    store.del(KEY_FORMULA); compiled = null;
-    setMsg($("formulaMsg"), "", "");
-    showFormulaState(); $("formula").focus();
-  });
-
-  /* ---------- CSV ---------- */
-  let table = null; // { headers: [], rows: [[]] }
-
-  function detectDelimiter(text) {
-    const first = text.split(/\r?\n/).find(l => l.trim()) || "";
-    const cands = [",", ";", "\t", "|"];
-    let best = ",", n = -1;
-    for (const d of cands) { const c = first.split(d).length; if (c > n) { n = c; best = d; } }
-    return best;
-  }
-
-  function parseCSV(text) {
-    text = text.replace(/^﻿/, "");
-    const d = detectDelimiter(text);
-    const rows = []; let row = []; let field = ""; let q = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
-      if (q) {
-        if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
-        else field += c;
-      } else if (c === '"') q = true;
-      else if (c === d) { row.push(field); field = ""; }
-      else if (c === "\n" || c === "\r") {
-        if (c === "\r" && text[i + 1] === "\n") i++;
-        row.push(field); field = "";
-        if (row.some(x => x.trim() !== "")) rows.push(row);
-        row = [];
-      } else field += c;
-    }
-    row.push(field);
-    if (row.some(x => x.trim() !== "")) rows.push(row);
-    if (rows.length < 2) throw new Error("הקובץ צריך לכלול שורת כותרות ולפחות שורת נתונים אחת");
-    const headers = rows[0].map((h, i) => h.trim() || ("עמודה " + (i + 1)));
-    return { headers, rows: rows.slice(1).map(r => r.map(x => x.trim())) };
-  }
-
-  function guessIdCol(headers) {
-    const i = headers.findIndex(h => /^id$/i.test(h.trim()));
-    if (i >= 0) return i;
-    const j = headers.findIndex(h => /id/i.test(h));
-    return j >= 0 ? j : 0;
-  }
-
-  function loadTable(text, name, fromStorage) {
-    table = parseCSV(text);
-    const sel = $("idCol");
-    sel.innerHTML = "";
-    table.headers.forEach((h, i) => {
-      const o = document.createElement("option"); o.value = i; o.textContent = h; sel.appendChild(o);
-    });
-    let idc = parseInt(store.get(KEY_IDCOL), 10);
-    if (!(idc >= 0 && idc < table.headers.length)) idc = guessIdCol(table.headers);
-    sel.value = String(idc); store.set(KEY_IDCOL, String(idc));
-    sel.disabled = false;
-    $("csvBadge").textContent = "שמור"; $("csvBadge").className = "badge ok";
-    $("csvFile").classList.add("hidden"); $("clearCsv").classList.remove("hidden");
-    $("csvInfo").textContent = (name ? "קובץ: " + name + " · " : "") +
-      table.rows.length + " שורות נתונים · " + table.headers.length + " עמודות";
-    if (!fromStorage) setMsg($("csvMsg"), "הקובץ נטען ונשמר. בפעם הבאה הוא ייטען אוטומטית.", "ok");
-  }
-
-  $("csvFile").addEventListener("change", (ev) => {
-    const file = ev.target.files[0]; if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const text = String(reader.result);
-        store.del(KEY_IDCOL);
-        loadTable(text, file.name, false);
-        if (!store.set(KEY_CSV, text) || !store.set(KEY_CSVNAME, file.name)) {
-          setMsg($("csvMsg"), "הקובץ נטען, אבל גדול מדי לשמירה בדפדפן – יהיה צורך לטעון אותו שוב בפעם הבאה.", "warn");
-        }
-      } catch (e) { table = null; setMsg($("csvMsg"), e.message, "err"); }
-    };
-    reader.onerror = () => setMsg($("csvMsg"), "שגיאה בקריאת הקובץ", "err");
-    reader.readAsText(file);
-  });
-
-  $("idCol").addEventListener("change", () => store.set(KEY_IDCOL, $("idCol").value));
-
-  $("clearCsv").addEventListener("click", () => {
-    if (!confirm("להחליף את קובץ ה-CSV השמור?")) return;
-    [KEY_CSV, KEY_CSVNAME, KEY_IDCOL].forEach(store.del);
-    table = null;
-    $("idCol").innerHTML = ""; $("idCol").disabled = true;
-    $("csvFile").value = ""; $("csvFile").classList.remove("hidden");
-    $("clearCsv").classList.add("hidden");
-    $("csvBadge").textContent = "לא נטען"; $("csvBadge").className = "badge no";
-    $("csvInfo").textContent = ""; setMsg($("csvMsg"), "", "");
-    $("result").classList.add("hidden");
-  });
-
-  /* ---------- Run ---------- */
-  const toNum = (s) => {
-    if (s == null) return NaN;
-    const t = String(s).trim().replace(/,(?=\d{3}\b)/g, "");
-    return t === "" ? NaN : Number(t);
-  };
-  const fmt = (x) => Number.isInteger(x) ? String(x) : String(+x.toPrecision(10));
+  $("sFormula").textContent = "ID = " + cfg.formulaSrc;
+  $("sFile").textContent = (cfg.csvName || "CSV") + "  ·  ID: " + cfg.table.headers[cfg.idCol] +
+    "  ·  " + cfg.table.rows.length + " rows";
+  $("main").classList.remove("hidden");
 
   function run() {
     const msg = $("runMsg");
     $("result").classList.add("hidden");
-    if (!compiled) return setMsg(msg, "יש לשמור נוסחה תחילה (שלב 1).", "err");
-    if (!table) return setMsg(msg, "יש לטעון קובץ CSV תחילה (שלב 2).", "err");
     const F = toNum($("fInput").value);
     if (!isFinite(F)) return setMsg(msg, "יש להזין מספר תקין ב-F.", "err");
-    store.set(KEY_LASTF, String(F));
+    store.set(KEYS.lastF, String(F));
 
     let id;
-    try { id = compiled(F); } catch (e) { return setMsg(msg, "שגיאה בחישוב הנוסחה: " + e.message, "err"); }
+    try { id = cfg.formula(F); } catch (e) { return setMsg(msg, "שגיאה בחישוב הנוסחה: " + e.message, "err"); }
     if (!isFinite(id)) return setMsg(msg, "הנוסחה החזירה ערך לא תקין: " + id, "err");
 
-    const idc = parseInt($("idCol").value, 10);
-    const tol = 1e-9 * Math.max(1, Math.abs(id));
-    let idx = table.rows.findIndex(r => Math.abs(toNum(r[idc]) - id) <= tol);
-    if (idx < 0) idx = table.rows.findIndex(r => (r[idc] || "").trim() === fmt(id));
-    if (idx < 0) {
-      let best = -1, bd = Infinity;
-      table.rows.forEach((r, i) => { const d = Math.abs(toNum(r[idc]) - id); if (d < bd) { bd = d; best = i; } });
-      const hint = best >= 0 ? " (ה-ID הקרוב ביותר: " + table.rows[best][idc] + ")" : "";
-      return setMsg(msg, "ה-ID " + fmt(id) + " לא נמצא בעמודה \"" + table.headers[idc] + "\"" + hint, "err");
+    const t = cfg.table, idc = cfg.idCol;
+    const found = findRow(t, idc, id);
+    if (found.idx < 0) {
+      const hint = found.closest != null ? " (ה-ID הקרוב ביותר: " + found.closest + ")" : "";
+      return setMsg(msg, "ה-ID " + fmt(id) + " לא נמצא בעמודה \"" + t.headers[idc] + "\"" + hint, "err");
     }
-    if (idx === 0) return setMsg(msg, "ה-ID " + fmt(id) + " נמצא בשורת הנתונים הראשונה – אין שורה לפניה.", "err");
+    if (found.idx === 0) return setMsg(msg, "ה-ID " + fmt(id) + " נמצא בשורת הנתונים הראשונה – אין שורה לפניה.", "err");
 
-    const plotIdx = idx - 1;
-    // Row numbers as in the CSV file (header = row 1)
+    const plotIdx = found.idx - 1;
     $("rId").textContent = fmt(id);
-    $("rRow").textContent = String(idx + 2);
+    $("rRow").textContent = String(found.idx + 2);       // file row numbers: header = row 1
     $("rPlotRow").textContent = String(plotIdx + 2);
     setMsg(msg, "", "");
-    drawRow(plotIdx, idc);
     $("result").classList.remove("hidden");
+    drawRow($("chart"), $("rowTable"), t, plotIdx, idc);
   }
 
   $("run").addEventListener("click", run);
   $("fInput").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
-
-  /* ---------- Plot ---------- */
-  function drawRow(rIdx, idc) {
-    const row = table.rows[rIdx];
-    const pts = [];
-    table.headers.forEach((h, i) => {
-      if (i === idc) return;
-      const v = toNum(row[i]);
-      if (isFinite(v)) pts.push({ label: h, v });
-    });
-
-    // table of the row
-    const t = $("rowTable");
-    t.innerHTML = "";
-    const trh = document.createElement("tr"), trd = document.createElement("tr");
-    table.headers.forEach((h, i) => {
-      const th = document.createElement("th"); th.textContent = h; trh.appendChild(th);
-      const td = document.createElement("td"); td.textContent = row[i] ?? ""; trd.appendChild(td);
-    });
-    t.appendChild(trh); t.appendChild(trd);
-
-    const svg = $("chart");
-    const NS = "http://www.w3.org/2000/svg";
-    svg.innerHTML = "";
-    const el = (name, attrs, text) => {
-      const n = document.createElementNS(NS, name);
-      for (const k in attrs) n.setAttribute(k, attrs[k]);
-      if (text != null) n.textContent = text;
-      svg.appendChild(n); return n;
-    };
-    const W = 900, H = 420, L = 70, R = 20, T = 30, B = 70;
-    const css = getComputedStyle(document.documentElement);
-    const cText = css.getPropertyValue("--muted").trim(), cGrid = css.getPropertyValue("--grid").trim(),
-          cLine = css.getPropertyValue("--line").trim(), cMain = css.getPropertyValue("--text").trim();
-
-    el("text", { x: W / 2, y: 18, "text-anchor": "middle", fill: cMain, "font-size": 15, "font-weight": 700 },
-      "שורה " + (rIdx + 2) + " (ID = " + row[idc] + ")");
-
-    if (!pts.length) {
-      el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: cText, "font-size": 14 }, "אין ערכים מספריים בשורה זו");
-      return;
-    }
-    let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
-    if (lo === hi) { lo -= 1; hi += 1; }
-    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-    const x = (i) => pts.length === 1 ? (L + (W - L - R) / 2) : L + i * (W - L - R) / (pts.length - 1);
-    const y = (v) => T + (hi - v) * (H - T - B) / (hi - lo);
-
-    const ticks = 6;
-    for (let k = 0; k <= ticks; k++) {
-      const v = lo + (hi - lo) * k / ticks, yy = y(v);
-      el("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: cGrid, "stroke-width": 1 });
-      el("text", { x: L - 8, y: yy + 4, "text-anchor": "end", fill: cText, "font-size": 11 }, +v.toPrecision(4));
-    }
-    const step = Math.max(1, Math.ceil(pts.length / 20));
-    pts.forEach((p, i) => {
-      if (i % step) return;
-      const xx = x(i), yy = H - B + 14;
-      el("text", { x: xx, y: yy, "text-anchor": "end", fill: cText, "font-size": 11,
-        transform: "rotate(-40 " + xx + " " + yy + ")" }, p.label.length > 14 ? p.label.slice(0, 13) + "…" : p.label);
-    });
-    el("polyline", { points: pts.map((p, i) => x(i) + "," + y(p.v)).join(" "), fill: "none",
-      stroke: cLine, "stroke-width": 2, "stroke-linejoin": "round" });
-    pts.forEach((p, i) => {
-      const c = el("circle", { cx: x(i), cy: y(p.v), r: pts.length > 60 ? 2 : 4, fill: cLine });
-      const tt = document.createElementNS(NS, "title"); tt.textContent = p.label + ": " + p.v; c.appendChild(tt);
-    });
-  }
-
-  /* ---------- Restore saved state ---------- */
-  const savedFormula = store.get(KEY_FORMULA);
-  if (savedFormula !== null) {
-    $("formula").value = savedFormula;
-    try { compiled = compileFormula(savedFormula); }
-    catch (e) { setMsg($("formulaMsg"), "הנוסחה השמורה לא תקינה: " + e.message, "err"); }
-  }
-  showFormulaState();
-
-  const savedCsv = store.get(KEY_CSV);
-  if (savedCsv) {
-    try { loadTable(savedCsv, store.get(KEY_CSVNAME), true); }
-    catch (e) { setMsg($("csvMsg"), "הקובץ השמור לא תקין: " + e.message, "err"); }
-  }
-  const lastF = store.get(KEY_LASTF);
+  const lastF = store.get(KEYS.lastF);
   if (lastF !== null) $("fInput").value = lastF;
 })();
 </script>
