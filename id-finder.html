@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="he" dir="rtl">
+<html lang="he" dir="rtl" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>איתור ID</title>
 <link rel="stylesheet" href="id-finder.css">
@@ -46,12 +47,12 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, renderRow } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, previousRow, renderRow } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
   if (!cfg.formula) missing.push("נוסחה");
-  if (!cfg.table) missing.push("קובץ CSV");
+  if (!cfg.table) missing.push("קובץ נתונים");
   if (missing.length) {
     setMsg($("notReadyMsg"), (cfg.errors.length ? cfg.errors.join(" · ") + " · " : "") +
       "חסר בהגדרות: " + missing.join(" ו") + ".", "warn");
@@ -60,8 +61,7 @@
   }
 
   $("sFormula").textContent = "ID = " + cfg.formulaSrc;
-  $("sFile").textContent = (cfg.csvName || "CSV") + "  ·  ID: " + cfg.table.headers[cfg.idCol] +
-    "  ·  " + cfg.table.rows.length + " rows";
+  $("sFile").textContent = (cfg.fileName || "") + "  ·  ID: " + cfg.table.headers[cfg.idCol];
   $("main").classList.remove("hidden");
 
   function run() {
@@ -77,19 +77,23 @@
 
     const t = cfg.table, idc = cfg.idCol;
     const found = findRow(t, idc, id);
-    if (found.idx < 0) {
+    if (!found.row) {
       const hint = found.closest != null ? " (ה-ID הקרוב ביותר: " + found.closest + ")" : "";
-      return setMsg(msg, "ה-ID " + fmt(id) + " לא נמצא בעמודה \"" + t.headers[idc] + "\"" + hint, "err");
+      return setMsg(msg, "ה-ID " + fmt(id) + " לא נמצא בעמודה " + t.headers[idc] + hint, "err");
     }
-    if (found.idx === 0) return setMsg(msg, "ה-ID " + fmt(id) + " נמצא בשורת הנתונים הראשונה – אין שורה לפניה.", "err");
-
-    const plotIdx = found.idx - 1;
+    const prevN = found.row.n - 1;
     $("rId").textContent = fmt(id);
-    $("rRow").textContent = String(found.idx + 2);       // file row numbers: header = row 1
-    $("rPlotRow").textContent = String(plotIdx + 2);
-    setMsg(msg, "", "");
+    $("rRow").textContent = String(found.row.n);
+    $("rPlotRow").textContent = String(prevN);
     $("result").classList.remove("hidden");
-    renderRow($("rowTable"), t, plotIdx);
+    const prev = previousRow(t, found.row);
+    if (prev) { setMsg(msg, "", ""); renderRow($("rowTable"), t, prev); }
+    else {
+      $("rowTable").innerHTML = "";
+      setMsg(msg, prevN < 1 ? "ה-ID נמצא בשורה הראשונה – אין שורה לפניה."
+        : (t.hasHeader && prevN === t.headerRow ? "שורה " + prevN + " היא שורת הכותרות."
+        : "שורה " + prevN + " ריקה בקובץ."), "warn");
+    }
   }
 
   $("run").addEventListener("click", run);
