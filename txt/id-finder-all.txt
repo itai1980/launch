@@ -155,7 +155,7 @@ a.pill:hover { filter: brightness(.97); }
     <div class="k">Index to xml</div>
     <div class="v" id="rIndex"></div>
     <div class="actions">
-      <button id="writeXml" class="hidden">💾 Save to XML again</button>
+      <button id="writeXml" class="hidden">🔄 Save to XML again</button>
       <button id="downloadXml" class="hidden">⬇ Download XML</button>
       <button id="copy" class="secondary">Copy</button>
     </div>
@@ -645,15 +645,41 @@ a.pill:hover { filter: brightness(.97); }
     return false;
   }
 
-  /* Read the real file now, change only the chosen place, save it back to the same file. */
-  async function writeIntoXmlFile(handle, target, value) {
+  /* Read the real file now, change only the chosen place, save it back to the same file.
+     If another program has the file open/locked, retry for a few seconds before giving up. */
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const LOCK_RETRIES = 6, LOCK_WAIT_MS = 700;
+
+  function lockedError(handle, e) {
+    const err = new Error(handle.name + " is open in another program and could not be saved (" + (e && (e.name || e.message)) +
+      "). Close the file there (or wait a moment) and press \"Save to XML again\".");
+    err.locked = true;
+    return err;
+  }
+
+  async function writeIntoXmlFile(handle, target, value, onRetry) {
     if (!(await ensureWritePermission(handle))) throw new Error("Permission to edit " + handle.name + " was not given.");
-    const text = await readXmlFile(await handle.getFile());
-    const out = applyToXml(text, target, value);
-    const w = await handle.createWritable();
-    await w.write(out); await w.close();
-    store.set(KEYS.xml, JSON.stringify({ name: handle.name, text: out }));
-    return out;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= LOCK_RETRIES; attempt++) {
+      let w = null;
+      try {
+        const text = await readXmlFile(await handle.getFile());
+        const out = applyToXml(text, target, value);           // XML errors are thrown right away (no retry)
+        try {
+          w = await handle.createWritable();
+          await w.write(out); await w.close(); w = null;
+        } catch (e) { lastErr = e; throw e; }
+        store.set(KEYS.xml, JSON.stringify({ name: handle.name, text: out }));
+        return out;
+      } catch (e) {
+        if (w) { try { await w.abort(); } catch (x) {} }
+        const fileProblem = e === lastErr || ["NotReadableError", "NoModificationAllowedError", "InvalidStateError", "NotAllowedError", "AbortError"].includes(e.name);
+        if (!fileProblem) throw e;
+        lastErr = e;
+        if (attempt < LOCK_RETRIES) { if (onRetry) onRetry(attempt, LOCK_RETRIES); await sleep(LOCK_WAIT_MS); }
+      }
+    }
+    throw lockedError(handle, lastErr);
   }
 
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
@@ -962,7 +988,9 @@ a.pill:hover { filter: brightness(.97); }
     const v = $("rIndex").textContent, where = describeTarget(xc.target);
     $("xmlNote").className = "xml-note"; $("xmlNote").textContent = "Saving to " + xmlHandle.name + "…";
     try {
-      await writeIntoXmlFile(xmlHandle, xc.target, v);
+      await writeIntoXmlFile(xmlHandle, xc.target, v, (n, max) => {
+        $("xmlNote").textContent = "The file seems to be open in another program – retrying (" + n + "/" + (max - 1) + ")…";
+      });
       $("xmlNote").className = "xml-note ok";
       $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where;
       $("writeXml").classList.add("hidden");

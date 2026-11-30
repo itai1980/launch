@@ -36,7 +36,7 @@
     <div class="k">Index to xml</div>
     <div class="v" id="rIndex"></div>
     <div class="actions">
-      <button id="writeXml" class="hidden">💾 Save to XML again</button>
+      <button id="writeXml" class="hidden">🔄 Save to XML again</button>
       <button id="downloadXml" class="hidden">⬇ Download XML</button>
       <button id="copy" class="secondary">Copy</button>
     </div>
@@ -70,7 +70,9 @@
     const v = $("rIndex").textContent, where = describeTarget(xc.target);
     $("xmlNote").className = "xml-note"; $("xmlNote").textContent = "Saving to " + xmlHandle.name + "…";
     try {
-      await writeIntoXmlFile(xmlHandle, xc.target, v);
+      await writeIntoXmlFile(xmlHandle, xc.target, v, (n, max) => {
+        $("xmlNote").textContent = "The file seems to be open in another program – retrying (" + n + "/" + (max - 1) + ")…";
+      });
       $("xmlNote").className = "xml-note ok";
       $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where;
       $("writeXml").classList.add("hidden");
