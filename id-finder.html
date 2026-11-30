@@ -9,37 +9,32 @@
 </head>
 <body>
 <main>
-  <nav class="top">
-    <h1>הזנת F</h1>
-    <a class="link" href="id-finder-settings.html">הגדרות ⚙</a>
-  </nav>
+  <header class="hero narrow">
+    <div>
+      <h1>הזנת F</h1>
+      <p>הזינו ערך ולחצו על "חשב"</p>
+    </div>
+    <a class="pill" href="id-finder-settings.html">⚙ הגדרות</a>
+  </header>
 
-  <section id="notReady" class="card hidden">
+  <section id="notReady" class="card f-card hidden">
     <div id="notReadyMsg" class="msg warn"></div>
-    <p><a class="link" href="id-finder-settings.html">← מעבר לדף ההגדרות</a></p>
+    <p style="text-align:center"><a class="pill" href="id-finder-settings.html">← מעבר לדף ההגדרות</a></p>
   </section>
 
-  <section id="main" class="card hidden">
-    <div class="summary">
-      <span class="k">נוסחה:</span><span class="v" id="sFormula"></span>
-      <span class="k">קובץ:</span><span class="v" id="sFile"></span>
-    </div>
-    <hr style="border:0;border-top:1px solid var(--border);margin:14px 0">
-    <div class="row">
-      <label for="fInput">F =</label>
-      <input id="fInput" class="ltr" type="number" step="any" placeholder="מספר" autofocus>
-      <button id="run">חשב והצג שורה</button>
+  <section id="main" class="card f-card hidden">
+    <div class="f-row">
+      <label class="f-label" for="fInput">F =</label>
+      <input id="fInput" class="ltr" type="number" step="any" placeholder="הזינו מספר" autofocus>
+      <button id="run">חשב</button>
     </div>
     <div id="runMsg" class="msg"></div>
+  </section>
 
-    <div id="result" class="hidden">
-      <div class="result-grid">
-        <div class="stat"><div class="k">ID מחושב</div><div class="v" id="rId"></div></div>
-        <div class="stat"><div class="k">שורה עם ה-ID</div><div class="v" id="rRow"></div></div>
-        <div class="stat"><div class="k">שורה מוצגת (אחת פחות)</div><div class="v" id="rPlotRow"></div></div>
-      </div>
-      <div class="table-wrap"><table id="rowTable"></table></div>
-    </div>
+  <section id="result" class="answer hidden">
+    <div class="k">Index to xml</div>
+    <div class="v" id="rIndex"></div>
+    <button id="copy" class="secondary">העתק</button>
   </section>
 </main>
 
@@ -47,7 +42,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, previousRow, renderRow } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -60,8 +55,6 @@
     return;
   }
 
-  $("sFormula").textContent = "ID = " + cfg.formulaSrc;
-  $("sFile").textContent = (cfg.fileName || "") + "  ·  ID: " + cfg.table.headers[cfg.idCol];
   $("main").classList.remove("hidden");
 
   function run() {
@@ -82,19 +75,20 @@
       return setMsg(msg, "ה-ID " + fmt(id) + " לא נמצא בעמודה " + t.headers[idc] + hint, "err");
     }
     const prevN = found.row.n - 1;
-    $("rId").textContent = fmt(id);
-    $("rRow").textContent = String(found.row.n);
-    $("rPlotRow").textContent = String(prevN);
+    if (prevN < 1) return setMsg(msg, "ה-ID נמצא בשורה הראשונה – אין שורה לפניה.", "err");
+    setMsg(msg, "", "");
+    $("rIndex").textContent = String(prevN);
+    $("copy").textContent = "העתק";
     $("result").classList.remove("hidden");
-    const prev = previousRow(t, found.row);
-    if (prev) { setMsg(msg, "", ""); renderRow($("rowTable"), t, prev); }
-    else {
-      $("rowTable").innerHTML = "";
-      setMsg(msg, prevN < 1 ? "ה-ID נמצא בשורה הראשונה – אין שורה לפניה."
-        : (t.hasHeader && prevN === t.headerRow ? "שורה " + prevN + " היא שורת הכותרות."
-        : "שורה " + prevN + " ריקה בקובץ."), "warn");
-    }
   }
+
+  $("copy").addEventListener("click", () => {
+    const v = $("rIndex").textContent;
+    const done = () => { $("copy").textContent = "הועתק ✓"; };
+    if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, () => {});
+    else { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select();
+      try { document.execCommand("copy"); done(); } catch (e) {} t.remove(); }
+  });
 
   $("run").addEventListener("click", run);
   $("fInput").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
