@@ -48,7 +48,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
 .stat { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
 .stat .k { font-size: .8rem; color: var(--muted); }
-.stat .v { font-size: 1.15rem; font-weight: 700; direction: ltr; text-align: right; overflow-wrap: anywhere; }
+.stat .v { font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
 .table-wrap { overflow-x: auto; margin-top: 10px; }
 table { border-collapse: collapse; font-size: .85rem; direction: ltr; }
 th, td { border: 1px solid var(--border); padding: 4px 8px; white-space: nowrap; }
@@ -87,3 +87,8 @@ a.pill:hover { filter: brightness(.97); }
   background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 @keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .f-card .msg { text-align: center; }
+.formula-chip { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 10px 14px;
+  border-radius: 12px; background: var(--soft); border: 1px solid var(--border); }
+.formula-chip .k { font-size: .75rem; font-weight: 800; color: #fff; padding: 3px 10px; border-radius: 99px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.formula-chip .v { font-family: ui-monospace, Consolas, monospace; font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }

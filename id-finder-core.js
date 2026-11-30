@@ -26,18 +26,18 @@
 
   function compileFormula(src) {
     const s = String(src || "").trim();
-    if (!s) throw new Error("הנוסחה ריקה");
-    if (!/^[0-9A-Za-z_+\-*/^%().,\s]*$/.test(s)) throw new Error("תווים לא חוקיים בנוסחה");
+    if (!s) throw new Error("The formula is empty");
+    if (!/^[0-9A-Za-z_+\-*/^%().,\s]*$/.test(s)) throw new Error("The formula contains invalid characters");
     const words = s.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
     for (const w of words) {
-      if (w !== "F" && !MATH_NAMES.includes(w)) throw new Error("שם לא מוכר בנוסחה: " + w);
+      if (w !== "F" && !MATH_NAMES.includes(w)) throw new Error("Unknown name in formula: " + w);
     }
-    if (!/\bF\b/.test(s)) throw new Error("הנוסחה חייבת להכיל את המשתנה F");
+    if (!/\bF\b/.test(s)) throw new Error("The formula must contain the variable F");
     const js = s.replace(/\^/g, "**");
     const fn = new Function("F", "M", "const {" + MATH_NAMES.join(",") + "} = M; return (" + js + ");");
     const M = Object.assign({}, Math, { PI: Math.PI, E: Math.E });
     const f = (F) => fn(F, M);
-    if (typeof f(1) !== "number") throw new Error("הנוסחה לא מחזירה מספר");
+    if (typeof f(1) !== "number") throw new Error("The formula does not return a number");
     return f;
   }
 
@@ -93,7 +93,7 @@
     for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) {
       if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     }
-    if (eocd < 0) throw new Error("קובץ האקסל פגום");
+    if (eocd < 0) throw new Error("The Excel file is damaged");
     const count = dv.getUint16(eocd + 10, true);
     let p = dv.getUint32(eocd + 16, true);
     const files = {};
@@ -112,8 +112,8 @@
       const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true);
       const data = u8.subarray(start, start + f.csize);
       if (f.method === 0) return dec.decode(data);
-      if (f.method !== 8) throw new Error("שיטת דחיסה לא נתמכת");
-      if (typeof DecompressionStream === "undefined") throw new Error("הדפדפן ישן מדי לקריאת קובץ אקסל – שמרו את הקובץ כ-CSV או עדכנו את הדפדפן");
+      if (f.method !== 8) throw new Error("Unsupported compression method");
+      if (typeof DecompressionStream === "undefined") throw new Error("This browser is too old to read Excel files – save the file as CSV or update the browser");
       const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
       return await new Response(ds).text();
     };
@@ -136,7 +136,7 @@
       }
     }
     const sheetXml = await read(sheetPath);
-    if (!sheetXml) throw new Error("לא נמצא גיליון בקובץ האקסל");
+    if (!sheetXml) throw new Error("No worksheet found in the Excel file");
     const ssXml = await read("xl/sharedStrings.xml");
     const shared = ssXml ? byTag(xml(ssXml), "si").map(si => byTag(si, "t").map(t => t.textContent).join("")) : [];
 
@@ -171,7 +171,7 @@
     const buf = await file.arrayBuffer();
     const u8 = new Uint8Array(buf);
     if (u8[0] === 0x50 && u8[1] === 0x4B) return xlsxToRaw(buf);                    // xlsx (zip)
-    if (u8[0] === 0xD0 && u8[1] === 0xCF) throw new Error("זה קובץ Excel ישן (xls). פתחו אותו באקסל ושמרו כ-xlsx או כ-CSV.");
+    if (u8[0] === 0xD0 && u8[1] === 0xCF) throw new Error("This is an old Excel file (.xls). Open it in Excel and save it as .xlsx or .csv.");
     let text;
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(u8); }
     catch (e) { text = new TextDecoder("windows-1255").decode(u8); }                // Hebrew Excel CSV
@@ -191,7 +191,7 @@
   }
 
   function buildTable(raw, headerMode) {
-    if (!raw || !raw.length) throw new Error("הקובץ ריק");
+    if (!raw || !raw.length) throw new Error("The file is empty");
     const hasHeader = headerMode === "yes" ? true : headerMode === "no" ? false : looksLikeHeader(raw);
     const width = Math.max(...raw.map(r => r.c.length));
     const head = hasHeader ? raw[0] : null;
@@ -235,13 +235,13 @@
                   idCol: null, headerMode: store.get(KEYS.headerMode) || "auto", errors: [] };
     if (out.formulaSrc !== null) {
       try { out.formula = compileFormula(out.formulaSrc); }
-      catch (e) { out.errors.push("הנוסחה השמורה לא תקינה: " + e.message); }
+      catch (e) { out.errors.push("The saved formula is invalid: " + e.message); }
     }
     const saved = loadSavedRaw();
     if (saved) {
       out.fileName = saved.name;
       try { out.table = buildTable(saved.raw, out.headerMode); }
-      catch (e) { out.errors.push("הקובץ השמור לא תקין: " + e.message); }
+      catch (e) { out.errors.push("The saved file is invalid: " + e.message); }
     }
     if (out.table) {
       let idc = parseInt(store.get(KEYS.idCol), 10);
@@ -271,7 +271,7 @@
   function renderRow(tableEl, table, row) {
     tableEl.innerHTML = "";
     const trh = document.createElement("tr"), trd = document.createElement("tr");
-    const th0 = document.createElement("th"); th0.textContent = "שורה"; trh.appendChild(th0);
+    const th0 = document.createElement("th"); th0.textContent = "Row"; trh.appendChild(th0);
     const td0 = document.createElement("td"); td0.textContent = row.n; trd.appendChild(td0);
     table.headers.forEach((h, i) => {
       const th = document.createElement("th"); th.textContent = h; trh.appendChild(th);

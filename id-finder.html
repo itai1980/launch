@@ -1,32 +1,33 @@
 <!doctype html>
-<html lang="he" dir="rtl" translate="no">
+<html lang="en" dir="ltr" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>איתור ID</title>
+<title>ID Finder</title>
 <link rel="stylesheet" href="id-finder.css">
 </head>
 <body>
 <main>
   <header class="hero narrow">
     <div>
-      <h1>הזנת F</h1>
-      <p>הזינו ערך ולחצו על "חשב"</p>
+      <h1>Enter F</h1>
+      <p>Type a value and press "Calculate"</p>
     </div>
-    <a class="pill" href="id-finder-settings.html">⚙ הגדרות</a>
+    <a class="pill" href="id-finder-settings.html">⚙ Settings</a>
   </header>
 
   <section id="notReady" class="card f-card hidden">
     <div id="notReadyMsg" class="msg warn"></div>
-    <p style="text-align:center"><a class="pill" href="id-finder-settings.html">← מעבר לדף ההגדרות</a></p>
+    <p style="text-align:center"><a class="pill" href="id-finder-settings.html">Go to Settings →</a></p>
   </section>
 
   <section id="main" class="card f-card hidden">
+    <div class="formula-chip"><span class="k">Formula</span><span class="v" id="sFormula"></span></div>
     <div class="f-row">
       <label class="f-label" for="fInput">F =</label>
-      <input id="fInput" class="ltr" type="number" step="any" placeholder="הזינו מספר" autofocus>
-      <button id="run">חשב</button>
+      <input id="fInput" class="ltr" type="number" step="any" placeholder="Enter a number" autofocus>
+      <button id="run">Calculate</button>
     </div>
     <div id="runMsg" class="msg"></div>
   </section>
@@ -34,7 +35,7 @@
   <section id="result" class="answer hidden">
     <div class="k">Index to xml</div>
     <div class="v" id="rIndex"></div>
-    <button id="copy" class="secondary">העתק</button>
+    <button id="copy" class="secondary">Copy</button>
   </section>
 </main>
 
@@ -46,45 +47,46 @@
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
-  if (!cfg.formula) missing.push("נוסחה");
-  if (!cfg.table) missing.push("קובץ נתונים");
+  if (!cfg.formula) missing.push("formula");
+  if (!cfg.table) missing.push("data file");
   if (missing.length) {
     setMsg($("notReadyMsg"), (cfg.errors.length ? cfg.errors.join(" · ") + " · " : "") +
-      "חסר בהגדרות: " + missing.join(" ו") + ".", "warn");
+      "Missing in Settings: " + missing.join(" and ") + ".", "warn");
     $("notReady").classList.remove("hidden");
     return;
   }
 
+  $("sFormula").textContent = "ID = " + cfg.formulaSrc;
   $("main").classList.remove("hidden");
 
   function run() {
     const msg = $("runMsg");
     $("result").classList.add("hidden");
     const F = toNum($("fInput").value);
-    if (!isFinite(F)) return setMsg(msg, "יש להזין מספר תקין ב-F.", "err");
+    if (!isFinite(F)) return setMsg(msg, "Please enter a valid number for F.", "err");
     store.set(KEYS.lastF, String(F));
 
     let id;
-    try { id = cfg.formula(F); } catch (e) { return setMsg(msg, "שגיאה בחישוב הנוסחה: " + e.message, "err"); }
-    if (!isFinite(id)) return setMsg(msg, "הנוסחה החזירה ערך לא תקין: " + id, "err");
+    try { id = cfg.formula(F); } catch (e) { return setMsg(msg, "Error evaluating the formula: " + e.message, "err"); }
+    if (!isFinite(id)) return setMsg(msg, "The formula returned an invalid value: " + id, "err");
 
     const t = cfg.table, idc = cfg.idCol;
     const found = findRow(t, idc, id);
     if (!found.row) {
-      const hint = found.closest != null ? " (ה-ID הקרוב ביותר: " + found.closest + ")" : "";
-      return setMsg(msg, "ה-ID " + fmt(id) + " לא נמצא בעמודה " + t.headers[idc] + hint, "err");
+      const hint = found.closest != null ? " (closest ID: " + found.closest + ")" : "";
+      return setMsg(msg, "ID " + fmt(id) + " was not found in column " + t.headers[idc] + hint, "err");
     }
     const prevN = found.row.n - 1;
-    if (prevN < 1) return setMsg(msg, "ה-ID נמצא בשורה הראשונה – אין שורה לפניה.", "err");
+    if (prevN < 1) return setMsg(msg, "The ID is in the first row – there is no row before it.", "err");
     setMsg(msg, "", "");
     $("rIndex").textContent = String(prevN);
-    $("copy").textContent = "העתק";
+    $("copy").textContent = "Copy";
     $("result").classList.remove("hidden");
   }
 
   $("copy").addEventListener("click", () => {
     const v = $("rIndex").textContent;
-    const done = () => { $("copy").textContent = "הועתק ✓"; };
+    const done = () => { $("copy").textContent = "Copied ✓"; };
     if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, () => {});
     else { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select();
       try { document.execCommand("copy"); done(); } catch (e) {} t.remove(); }
