@@ -12,7 +12,7 @@
   <header class="hero narrow">
     <div>
       <h1>Enter F</h1>
-      <p>Type a value and press "Calculate"</p>
+      <p>Choose a transmitter mode</p>
     </div>
     <a class="pill" href="id-finder-settings.html">⚙ Settings</a>
   </header>
@@ -28,22 +28,27 @@
       <label><input type="radio" name="txMode" value="table"><span>Table</span></label>
       <label><input type="radio" name="txMode" value="fixed"><span>Fixed</span></label>
     </div>
-    <div id="ssFields" class="ss-fields hidden">
-      <label class="ss-field"><span>Start</span>
-        <input id="startIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
-      <label class="ss-field"><span>Stop</span>
-        <input id="stopIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+    <div id="ssFields" class="hidden">
+      <div class="ss-fields">
+        <label class="ss-field"><span>Start</span>
+          <input id="startIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+        <label class="ss-field"><span>Stop</span>
+          <input id="stopIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+      </div>
+      <button id="setSS" class="set-btn">Set</button>
     </div>
     <div id="ssNote" class="mode-note"></div>
     <div id="modeNote" class="mode-note"></div>
-    <hr class="divider">
-    <div class="formula-chip"><span class="k">Formula</span><span class="v" id="sFormula"></span></div>
-    <div class="f-row">
-      <label class="f-label" for="fInput">F =</label>
-      <input id="fInput" class="ltr" type="number" step="any" placeholder="Enter a number" autofocus>
-      <button id="run">Calculate</button>
+    <div id="fixedPart" class="hidden">
+      <hr class="divider">
+      <div class="formula-chip"><span class="k">Formula</span><span class="v" id="sFormula"></span></div>
+      <div class="f-row">
+        <label class="f-label" for="fInput">F =</label>
+        <input id="fInput" class="ltr" type="number" step="any" placeholder="Enter a number">
+        <button id="run">Calculate</button>
+      </div>
+      <div id="runMsg" class="msg"></div>
     </div>
-    <div id="runMsg" class="msg"></div>
   </section>
 
   <section id="result" class="answer hidden">
@@ -124,8 +129,10 @@
     return out;
   }
   function showSSState() {
-    const isTable = txMode === "table";
+    const isTable = txMode === "table", isFixed = txMode === "fixed";
     $("ssFields").classList.toggle("hidden", !isTable);
+    $("fixedPart").classList.toggle("hidden", !isFixed);     // F is entered only in Fixed mode
+    if (!isFixed) $("result").classList.add("hidden");
     ["startIn", "stopIn"].forEach(id => {
       const name = id === "startIn" ? "Start" : "Stop";
       $(id).classList.toggle("bad", isTable && $(id).value !== "" && !!rangeError(name, $(id).value));
@@ -138,8 +145,13 @@
   }
   async function saveSS() {
     showSSState();
+    const note = $("ssNote"), errs = ssErrors();
+    const say = (t, k) => { note.className = "mode-note" + (k ? " " + k : ""); note.textContent = t; };
+    if (errs.length) return say("⚠ " + errs.join(" "), "err");
+    if (!xc.start || !xc.stop) return say("⚠ Choose the Start and Stop XML locations in Settings (section 4) first.", "err");
+    if (!xmlHandle) return say("⚠ Not connected to the XML file – connect it in Settings (section 3).", "err");
     const edits = ssEdits();
-    if (!edits.length || !xmlHandle) return;
+    say("Saving…", "");
     try {
       await writeIntoXmlFile(xmlHandle, edits, retryNote($("ssNote")));
       $("ssNote").className = "mode-note ok";
@@ -147,10 +159,12 @@
     } catch (e) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Not saved: " + e.message; }
   }
   [["startIn", KEYS.startVal], ["stopIn", KEYS.stopVal]].forEach(([id, key]) => {
-    const v = store.get(key); if (v !== null) $(id).value = v;
+    const v = store.get(key);
+    $(id).value = v !== null ? v : (id === "startIn" ? "0" : "");   // Start defaults to 0
     $(id).addEventListener("input", () => { store.set(key, $(id).value); showSSState(); });
-    $(id).addEventListener("change", saveSS);   // when leaving the field or pressing Enter
+    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") saveSS(); });
   });
+  $("setSS").addEventListener("click", saveSS);
   showSSState();
 
   /* Index + current mode (+ Start/Stop in Table mode), written together. */
