@@ -117,7 +117,36 @@
 
   <section class="card" id="secProgram">
     <h2>5. Program to restart <span id="progBadge" class="badge no">Not set</span></h2>
-    <div id="progBrowser" class="muted hidden">This option works only in the <b>ID Finder desktop app</b> (ID-Finder.exe), not in a web browser.</div>
+    <div id="progBrowser" class="hidden">
+      <p class="muted">A web browser cannot close or start programs. Instead, use a small <b>Windows batch script</b> that runs next to this page:
+        it watches the XML file and, every time the XML is saved, closes the program and starts it again.
+        Fill in the two paths – the script below is created for you.</p>
+      <div class="row">
+        <label for="batXml">XML file (full path):</label>
+        <input id="batXml" type="text" class="ltr grow" placeholder="C:\Users\me\Desktop\templateSettings.xml">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label for="batProg">Program (full path):</label>
+        <input id="batProg" type="text" class="ltr grow" placeholder="C:\Program Files\...\Program.exe">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label for="batArgs">Arguments (optional):</label>
+        <input id="batArgs" type="text" class="ltr grow" placeholder="leave empty if not needed">
+      </div>
+      <p class="muted" style="margin-bottom:4px">Tip: in File Explorer, hold <b>Shift</b>, right-click the file and choose <b>Copy as path</b>, then paste it here.</p>
+      <textarea id="batText" class="script" readonly spellcheck="false"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="batCopy">📋 Copy script</button>
+        <button id="batSave" class="secondary">⬇ Save as .bat</button>
+      </div>
+      <ol class="steps">
+        <li>Click <b>Copy script</b>, open <b>Notepad</b> and paste.</li>
+        <li><b>File → Save As</b>: "Save as type" = <b>All files</b>, file name <b>ID-Finder-restart.bat</b> (for example on the Desktop).</li>
+        <li>Double-click it. A black window opens – <b>minimize it and leave it open</b> while you work. Close it to stop.</li>
+      </ol>
+      <p class="muted">Every running copy of the program is closed (forced), then one copy is started.
+        If your computer does not allow running .bat files, ask IT.</p>
+    </div>
     <div id="progDesktop" class="hidden">
       <p class="muted">The program that reads the XML. After every save to the XML (Set, mode change, Calculate) it is
         <b>closed and started again</b>, so it loads the new values.</p>
@@ -516,12 +545,80 @@
     if (collapsed[sec.id]) sec.classList.add("collapsed");
   });
 
+  /* ---------- Browser: Windows batch script that restarts the program when the XML changes ---------- */
+  function buildBatch(xmlPath, progPath, args) {
+    const q = (v) => String(v || "").trim().replace(/^"(.*)"$/, "$1");
+    return [
+      "@echo off",
+      "rem ===== ID Finder - restart a program every time the XML file is saved =====",
+      "rem Keep this window open (minimized) while you work. Close it to stop.",
+      'set "XML=' + (q(xmlPath) || "C:\\path\\to\\file.xml") + '"',
+      'set "PROG=' + (q(progPath) || "C:\\path\\to\\Program.exe") + '"',
+      'set "ARGS=' + q(args) + '"',
+      "",
+      'for %%P in ("%PROG%") do (set "EXE=%%~nxP" & set "PDIR=%%~dpP.")',
+      "title ID Finder - restart watcher",
+      "echo Watching : %XML%",
+      "echo Restarts : %PROG%",
+      "echo.",
+      "echo Keep this window open (you can minimize it). Close it to stop.",
+      'if not exist "%XML%" echo WARNING: the XML file was not found - check the path.',
+      'attrib -A "%XML%" >nul 2>&1',
+      "",
+      ":loop",
+      "timeout /t 1 /nobreak >nul",
+      'if not exist "%XML%" goto loop',
+      'set "ATTR="',
+      'for %%F in ("%XML%") do set "ATTR=%%~aF"',
+      'if not "%ATTR:~2,1%"=="a" goto loop',
+      "rem The XML was saved: wait a moment, clear the flag, restart the program.",
+      "timeout /t 1 /nobreak >nul",
+      'attrib -A "%XML%" >nul 2>&1',
+      "echo [%date% %time:~0,8%] XML saved - restarting %EXE%",
+      'taskkill /F /T /IM "%EXE%" >nul 2>&1',
+      "timeout /t 1 /nobreak >nul",
+      'start "" /D "%PDIR%" "%PROG%" %ARGS%',
+      "goto loop",
+      ""
+    ].join("\r\n");
+  }
+
+  function setupBatch() {
+    const KEY = "idFinder.batch";
+    let st = {}; try { st = JSON.parse(store.get(KEY) || "{}") || {}; } catch (e) {}
+    $("batXml").value = st.xml || ""; $("batProg").value = st.prog || ""; $("batArgs").value = st.args || "";
+    const update = () => {
+      store.set(KEY, JSON.stringify({ xml: $("batXml").value, prog: $("batProg").value, args: $("batArgs").value }));
+      $("batText").value = buildBatch($("batXml").value, $("batProg").value, $("batArgs").value);
+      const ok = $("batXml").value.trim() && $("batProg").value.trim();
+      $("progBadge").textContent = ok ? "Script ready" : "Not set";
+      $("progBadge").className = "badge " + (ok ? "ok" : "no");
+    };
+    ["batXml", "batProg", "batArgs"].forEach(id => $(id).addEventListener("input", update));
+    $("batCopy").addEventListener("click", async () => {
+      update();
+      if (!$("batXml").value.trim() || !$("batProg").value.trim()) return setMsg($("progMsg"), "Fill in both paths first.", "err");
+      try { await navigator.clipboard.writeText($("batText").value); }
+      catch (e) { $("batText").select(); document.execCommand("copy"); }
+      setMsg($("progMsg"), "✓ Script copied. Paste it in Notepad and save it as ID-Finder-restart.bat.", "ok");
+    });
+    $("batSave").addEventListener("click", () => {
+      update();
+      if (!$("batXml").value.trim() || !$("batProg").value.trim()) return setMsg($("progMsg"), "Fill in both paths first.", "err");
+      const url = URL.createObjectURL(new Blob([$("batText").value], { type: "application/octet-stream" }));
+      const a = document.createElement("a"); a.href = url; a.download = "ID-Finder-restart.bat";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setMsg($("progMsg"), "If the download was blocked, use Copy script + Notepad instead.", "");
+    });
+    update();
+  }
+
   /* ---------- Program to restart (desktop app) ---------- */
   (function () {
     const { isDesktop, desktop, loadProgram, saveProgram } = IdFinder;
     $("progBrowser").classList.toggle("hidden", isDesktop);
     $("progDesktop").classList.toggle("hidden", !isDesktop);
-    if (!isDesktop) { $("progBadge").textContent = "Desktop app only"; return; }
+    if (!isDesktop) { setupBatch(); return; }
     const p = loadProgram();
     $("progPath").value = p.path || ""; $("progArgs").value = p.args || ""; $("progAuto").checked = p.auto !== false;
     const badge = () => {
