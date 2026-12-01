@@ -182,6 +182,7 @@ textarea.script { width: 100%; min-height: 220px; margin-top: 4px; padding: 10px
   border: 1.5px solid var(--border); background: #0f1420; color: #d6e2ff; font: .8rem/1.45 ui-monospace, Consolas, monospace; white-space: pre; }
 ol.steps { margin: 12px 0 6px; padding-left: 22px; line-height: 1.7; }
 .mode-note:empty { display: none; }
+.bat-open { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--soft); border: 1px solid var(--border); }
 </style>
 </head>
 <body>
@@ -363,6 +364,19 @@ ol.steps { margin: 12px 0 6px; padding-left: 22px; line-height: 1.7; }
         <label for="batArgs">Arguments (optional):</label>
         <input id="batArgs" type="text" class="ltr grow" placeholder="leave empty if not needed">
       </div>
+      <div class="bat-open">
+        <label class="check"><input id="batOpen" type="checkbox" checked> Also open ID Finder when the script starts (one double-click starts everything)</label>
+        <div id="batOpenOpts">
+          <div class="row" style="margin-top:8px">
+            <label for="batHtml">ID Finder page (full path):</label>
+            <input id="batHtml" type="text" class="ltr grow" placeholder="C:\Users\me\Desktop\ID.html">
+          </div>
+          <div class="row" style="margin-top:8px">
+            <label class="check"><input id="batApp" type="checkbox" checked> Open as an app window (no address bar or tabs) in</label>
+            <select id="batBrowser"><option value="chrome">Chrome</option><option value="msedge">Edge</option></select>
+          </div>
+        </div>
+      </div>
       <p class="muted" style="margin-bottom:4px">Tip: in File Explorer, hold <b>Shift</b>, right-click the file and choose <b>Copy as path</b>, then paste it here.</p>
       <textarea id="batText" class="script" readonly spellcheck="false"></textarea>
       <div class="row" style="margin-top:10px">
@@ -372,7 +386,9 @@ ol.steps { margin: 12px 0 6px; padding-left: 22px; line-height: 1.7; }
       <ol class="steps">
         <li>Click <b>Copy script</b>, open <b>Notepad</b> and paste.</li>
         <li><b>File → Save As</b>: "Save as type" = <b>All files</b>, file name <b>ID-Finder-restart.bat</b> (for example on the Desktop).</li>
-        <li>Double-click it. A black window opens – <b>minimize it and leave it open</b> while you work. Close it to stop.</li>
+        <li>Double-click it. It opens ID Finder and starts watching in a <b>minimized</b> black window – leave it open while you work.
+          To stop, close that window (from the taskbar).</li>
+        <li>Tip: right-click the .bat → <b>Send to → Desktop (create shortcut)</b>, and from now on start everything from that shortcut.</li>
       </ol>
       <p class="muted">Every running copy of the program is closed (forced), then one copy is started.
         If your computer does not allow running .bat files, ask IT.</p>
@@ -1303,12 +1319,26 @@ ol.steps { margin: 12px 0 6px; padding-left: 22px; line-height: 1.7; }
   });
 
   /* ---------- Browser: Windows batch script that restarts the program when the XML changes ---------- */
-  function buildBatch(xmlPath, progPath, args) {
-    const q = (v) => String(v || "").trim().replace(/^"(.*)"$/, "$1");
+  function buildBatch(xmlPath, progPath, args, open) {
+    // Paths are written into "set" lines; a % must be doubled inside a .bat file.
+    const q = (v) => String(v || "").trim().replace(/^"(.*)"$/, "$1").replace(/%/g, "%%");
+    const fileUrl = (p) => "file:///" + encodeURI(String(p).trim().replace(/^"(.*)"$/, "$1").replace(/\\/g, "/")).replace(/#/g, "%23");
+    const openLines = !open || !open.on ? [] : [
+      "rem --- open ID Finder ---",
+      open.app
+        ? 'start "" ' + open.browser + ' --app="' + fileUrl(open.html || "C:\\path\\to\\ID.html").replace(/%/g, "%%") + '"'
+        : 'start "" "' + (q(open.html) || "C:\\path\\to\\ID.html") + '"',
+      ""
+    ];
     return [
       "@echo off",
       "rem ===== ID Finder - restart a program every time the XML file is saved =====",
-      "rem Keep this window open (minimized) while you work. Close it to stop.",
+      "rem Double-click to start. It runs minimized; close its window to stop.",
+      "",
+      "rem --- run this window minimized ---",
+      'if not "%~1"=="min" (start "ID Finder - restart watcher" /min "%~f0" min & exit /b)',
+      "",
+    ].concat(openLines, [
       'set "XML=' + (q(xmlPath) || "C:\\path\\to\\file.xml") + '"',
       'set "PROG=' + (q(progPath) || "C:\\path\\to\\Program.exe") + '"',
       'set "ARGS=' + q(args) + '"',
@@ -1337,32 +1367,43 @@ ol.steps { margin: 12px 0 6px; padding-left: 22px; line-height: 1.7; }
       'start "" /D "%PDIR%" "%PROG%" %ARGS%',
       "goto loop",
       ""
-    ].join("\r\n");
+    ]).join("\r\n");
   }
 
   function setupBatch() {
     const KEY = "idFinder.batch";
+    let batScript = "";
     let st = {}; try { st = JSON.parse(store.get(KEY) || "{}") || {}; } catch (e) {}
     $("batXml").value = st.xml || ""; $("batProg").value = st.prog || ""; $("batArgs").value = st.args || "";
+    $("batOpen").checked = st.open !== false; $("batHtml").value = st.html || ""; $("batApp").checked = st.app !== false;
+    $("batBrowser").value = st.browser || "chrome";
+    if (!st.html && location.protocol === "file:") {               // guess this page's own path
+      try { $("batHtml").value = decodeURIComponent(location.pathname).replace(/^\/([A-Za-z]:)/, "$1").replace(/\//g, "\\"); } catch (e) {}
+    }
     const update = () => {
-      store.set(KEY, JSON.stringify({ xml: $("batXml").value, prog: $("batProg").value, args: $("batArgs").value }));
-      $("batText").value = buildBatch($("batXml").value, $("batProg").value, $("batArgs").value);
+      const open = { on: $("batOpen").checked, html: $("batHtml").value, app: $("batApp").checked, browser: $("batBrowser").value };
+      $("batOpenOpts").classList.toggle("hidden", !open.on);
+      store.set(KEY, JSON.stringify({ xml: $("batXml").value, prog: $("batProg").value, args: $("batArgs").value,
+        open: open.on, html: open.html, app: open.app, browser: open.browser }));
+      batScript = buildBatch($("batXml").value, $("batProg").value, $("batArgs").value, open);   // keeps Windows (CRLF) line ends
+      $("batText").value = batScript;
       const ok = $("batXml").value.trim() && $("batProg").value.trim();
       $("progBadge").textContent = ok ? "Script ready" : "Not set";
       $("progBadge").className = "badge " + (ok ? "ok" : "no");
     };
-    ["batXml", "batProg", "batArgs"].forEach(id => $(id).addEventListener("input", update));
+    ["batXml", "batProg", "batArgs", "batHtml"].forEach(id => $(id).addEventListener("input", update));
+    ["batOpen", "batApp", "batBrowser"].forEach(id => $(id).addEventListener("change", update));
     $("batCopy").addEventListener("click", async () => {
       update();
       if (!$("batXml").value.trim() || !$("batProg").value.trim()) return setMsg($("progMsg"), "Fill in both paths first.", "err");
-      try { await navigator.clipboard.writeText($("batText").value); }
+      try { await navigator.clipboard.writeText(batScript); }
       catch (e) { $("batText").select(); document.execCommand("copy"); }
       setMsg($("progMsg"), "✓ Script copied. Paste it in Notepad and save it as ID-Finder-restart.bat.", "ok");
     });
     $("batSave").addEventListener("click", () => {
       update();
       if (!$("batXml").value.trim() || !$("batProg").value.trim()) return setMsg($("progMsg"), "Fill in both paths first.", "err");
-      const url = URL.createObjectURL(new Blob([$("batText").value], { type: "application/octet-stream" }));
+      const url = URL.createObjectURL(new Blob([batScript], { type: "application/octet-stream" }));
       const a = document.createElement("a"); a.href = url; a.download = "ID-Finder-restart.bat";
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
       setMsg($("progMsg"), "If the download was blocked, use Copy script + Notepad instead.", "");
