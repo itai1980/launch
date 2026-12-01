@@ -13,6 +13,9 @@
     xmlTarget: "idFinder.xmlTarget",  // JSON: { path: [childIndex...], tags: [...], attr: name|null }
     modeRules: "idFinder.modeRules",  // JSON: [{ target, table: "value", fixed: "value" }]
     txMode: "idFinder.txMode",        // "table" | "fixed"
+    startTarget: "idFinder.startTarget", // XML location for Table → Start
+    stopTarget: "idFinder.stopTarget",   // XML location for Table → Stop
+    startVal: "idFinder.startVal", stopVal: "idFinder.stopVal",
     collapsed: "idFinder.collapsed"   // JSON: { sectionId: true }
   };
 
@@ -371,7 +374,21 @@
     try { xml = JSON.parse(store.get(KEYS.xml) || "null"); } catch (e) {}
     try { target = JSON.parse(store.get(KEYS.xmlTarget) || "null"); } catch (e) {}
     try { rules = JSON.parse(store.get(KEYS.modeRules) || "[]") || []; } catch (e) {}
-    return { xml, target, rules };
+    let start = null, stop = null;
+    try { start = JSON.parse(store.get(KEYS.startTarget) || "null"); } catch (e) {}
+    try { stop = JSON.parse(store.get(KEYS.stopTarget) || "null"); } catch (e) {}
+    return { xml, target, rules, start, stop };
+  }
+
+  /* Start / Stop: whole numbers from 0 to 599. Returns an error text, or "" when valid. */
+  const RANGE_MIN = 0, RANGE_MAX = 599;
+  function rangeError(name, v) {
+    const t = String(v ?? "").trim();
+    if (t === "") return name + " is empty.";
+    if (!/^\d+$/.test(t)) return name + " must be a whole number from " + RANGE_MIN + " to " + RANGE_MAX + ".";
+    const n = Number(t);
+    if (n < RANGE_MIN || n > RANGE_MAX) return name + " must be between " + RANGE_MIN + " and " + RANGE_MAX + ".";
+    return "";
   }
 
   /* XML edits for a Transmitter mode ("table" | "fixed"). */
@@ -455,6 +472,6 @@
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
                       loadConfig, findRow, previousRow, renderRow,
-                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, loadXmlConfig,
+                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, rangeError, RANGE_MIN, RANGE_MAX, loadXmlConfig,
                       canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile };
 })(window);

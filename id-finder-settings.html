@@ -71,7 +71,7 @@
     <div id="xmlPicker" class="hidden">
       <div class="target-box" id="targetBox">No location selected yet – click a value in the tree.</div>
       <div id="pickBanner" class="pick-banner hidden">
-        <span>Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.</span>
+        <span id="pickBannerText">Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.</span>
         <button id="cancelPick" class="secondary">Cancel</button>
       </div>
       <div class="row" style="margin:10px 0">
@@ -94,6 +94,25 @@
       <button id="addRule">＋ Add parameter from the XML</button>
     </div>
     <div id="modeMsg" class="msg"></div>
+
+    <h3 class="sub">Table: Start / Stop</h3>
+    <p class="muted">When <b>Table</b> is selected, the user also types <b>Start</b> and <b>Stop</b> (whole numbers from 0 to 599).
+      Choose where each one is written in the XML.</p>
+    <div class="ss-grid">
+      <div class="ss-box" id="startBox">
+        <div class="k">Start → XML location</div>
+        <div class="v" id="startPath">Not set</div>
+        <div class="muted" id="startCur"></div>
+        <div class="row"><button id="pickStart" class="small">Choose location</button><button id="clearStart" class="danger small hidden">Clear</button></div>
+      </div>
+      <div class="ss-box" id="stopBox">
+        <div class="k">Stop → XML location</div>
+        <div class="v" id="stopPath">Not set</div>
+        <div class="muted" id="stopCur"></div>
+        <div class="row"><button id="pickStop" class="small">Choose location</button><button id="clearStop" class="danger small hidden">Clear</button></div>
+      </div>
+    </div>
+    <div id="ssMsg" class="msg"></div>
   </section>
 
   <section class="card" id="secStatus">
@@ -109,7 +128,7 @@
   "use strict";
   const { canPickFile, idbSet, pickXmlHandle, ensureWritePermission, KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
           readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, loadXmlConfig } = IdFinder;
-  let rules = [], pickingRule = false;
+  let rules = [], pickFor = null, startT = null, stopT = null;   // pickFor: null | "rule" | "start" | "stop"
   let compiled = null, table = null, raw = null, fileName = null;
   let xml = null, xmlTarget = null;
 
@@ -232,7 +251,8 @@
   function chip(text, cls, target, title) {
     const b = document.createElement("span");
     b.className = "xchip " + cls; b.textContent = text; if (title) b.title = title;
-    b.addEventListener("click", () => pickingRule ? addRule(target) : selectTarget(target));
+    b.addEventListener("click", () => pickFor === "rule" ? addRule(target)
+      : pickFor === "start" || pickFor === "stop" ? setSS(pickFor, target) : selectTarget(target));
     b.dataset.key = JSON.stringify(target);
     return b;
   }
@@ -272,7 +292,7 @@
 
   function markSelected() {
     const key = xmlTarget ? JSON.stringify(xmlTarget) : null;
-    const ruleKeys = new Set(rules.map(r => JSON.stringify(r.target)));
+    const ruleKeys = new Set(rules.map(r => JSON.stringify(r.target)).concat([startT, stopT].filter(Boolean).map(t => JSON.stringify(t))));
     document.querySelectorAll("#xmlTree .xchip").forEach(c => {
       c.classList.toggle("sel", c.dataset.key === key);
       c.classList.toggle("rule", ruleKeys.has(c.dataset.key));
@@ -316,7 +336,7 @@
     if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
     await idbSet("xmlHandle", handle || undefined).catch(() => {});
     xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
-    setTimeout(renderRules, 0);
+    setTimeout(() => { renderRules(); renderSS(); }, 0);
     setMsg($("xmlMsg"), handle
       ? "Connected to " + file.name + ". Now click where the number should go."
       : "XML loaded. Now click where the number should go.", "ok");
@@ -349,7 +369,7 @@
     $("xmlMode").textContent = "";
     $("xmlPicker").classList.add("hidden"); $("xmlTree").innerHTML = "";
     $("xmlBadge").textContent = "Not loaded"; $("xmlBadge").className = "badge no";
-    setMsg($("xmlMsg"), "", ""); setPicking(false); renderRules(); updateReady();
+    setMsg($("xmlMsg"), "", ""); setPicking(null); renderRules(); renderSS(); updateReady();
   });
 
   /* ---------- Transmitter mode parameters ---------- */
@@ -390,12 +410,52 @@
     markSelected();
   }
 
-  function setPicking(on) {
-    pickingRule = on;
+  const PICK_TEXT = {
+    rule: "Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.",
+    start: "Choosing where <b>Start</b> is written – click the value in the tree below.",
+    stop: "Choosing where <b>Stop</b> is written – click the value in the tree below."
+  };
+  function setPicking(what) {
+    pickFor = what || null;
+    const on = !!pickFor;
+    if (on) $("pickBannerText").innerHTML = PICK_TEXT[pickFor];
     $("pickBanner").classList.toggle("hidden", !on);
     $("xmlTree").classList.toggle("picking", on);
-    $("addRule").disabled = on;
+    ["addRule", "pickStart", "pickStop"].forEach(id => { $(id).disabled = on; });
   }
+  function startPicking(what, msgEl) {
+    if (!xml) { setMsg(msgEl, "Load the XML file in section 3 first.", "err"); return; }
+    setMsg(msgEl, "", "");
+    setPicking(what);
+    setCollapsed("secXml", false);
+    $("pickBanner").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /* ----- Table: Start / Stop locations ----- */
+  function renderSS() {
+    let doc = null; try { doc = xml ? parseXml(xml.text) : null; } catch (e) {}
+    [["start", startT], ["stop", stopT]].forEach(([w, t]) => {
+      $(w + "Path").textContent = t ? describeTarget(t) : "Not set";
+      $(w + "Box").classList.toggle("set", !!t);
+      $("clear" + (w === "start" ? "Start" : "Stop")).classList.toggle("hidden", !t);
+      let cur = "";
+      if (t && doc) { const el = resolveTarget(doc, t); cur = el ? "Current value in the file: " + (currentValue(el, t) || "(empty)") : "⚠ Not found in the current XML – choose again."; }
+      $(w + "Cur").textContent = cur;
+    });
+    markSelected();
+  }
+  function setSS(which, target) {
+    if (which === "start") startT = target; else stopT = target;
+    store.set(which === "start" ? KEYS.startTarget : KEYS.stopTarget, JSON.stringify(target));
+    setPicking(null); renderSS();
+    setMsg($("ssMsg"), (which === "start" ? "Start" : "Stop") + " will be written to " + describeTarget(target) + ".", "ok");
+    setCollapsed("secMode", false);
+    $("startBox").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  $("pickStart").addEventListener("click", () => startPicking("start", $("ssMsg")));
+  $("pickStop").addEventListener("click", () => startPicking("stop", $("ssMsg")));
+  $("clearStart").addEventListener("click", () => { startT = null; store.del(KEYS.startTarget); renderSS(); });
+  $("clearStop").addEventListener("click", () => { stopT = null; store.del(KEYS.stopTarget); renderSS(); });
 
   function addRule(target) {
     const key = JSON.stringify(target);
@@ -408,19 +468,13 @@
       saveRules();
       setMsg($("modeMsg"), "Added " + describeTarget(target) + " – now type its value for Table and for Fixed.", "ok");
     }
-    setPicking(false); renderRules();
+    setPicking(null); renderRules();
     setCollapsed("secMode", false);
     $("secMode").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  $("addRule").addEventListener("click", () => {
-    if (!xml) { setMsg($("modeMsg"), "Load the XML file in section 3 first.", "err"); return; }
-    setMsg($("modeMsg"), "", "");
-    setPicking(true);
-    setCollapsed("secXml", false);
-    $("pickBanner").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-  $("cancelPick").addEventListener("click", () => setPicking(false));
+  $("addRule").addEventListener("click", () => startPicking("rule", $("modeMsg")));
+  $("cancelPick").addEventListener("click", () => setPicking(null));
 
   /* ---------- Collapsible sections ---------- */
   let collapsed = {};
@@ -452,7 +506,7 @@
     setMsg($("csvMsg"), "The previously saved file was not read correctly (it is an Excel file). Please load it again.", "warn");
   }
   const xc = loadXmlConfig();
-  rules = xc.rules || [];
+  rules = xc.rules || []; startT = xc.start; stopT = xc.stop;
   if (xc.xml) {
     xml = xc.xml; xmlTarget = xc.target; showXml();
     IdFinder.idbGet("xmlHandle").then(h => {
@@ -461,6 +515,7 @@
     });
   }
   renderRules();
+  renderSS();
   updateReady();
 })();
 </script>

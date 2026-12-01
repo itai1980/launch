@@ -28,6 +28,13 @@
       <label><input type="radio" name="txMode" value="table"><span>Table</span></label>
       <label><input type="radio" name="txMode" value="fixed"><span>Fixed</span></label>
     </div>
+    <div id="ssFields" class="ss-fields hidden">
+      <label class="ss-field"><span>Start</span>
+        <input id="startIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+      <label class="ss-field"><span>Stop</span>
+        <input id="stopIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+    </div>
+    <div id="ssNote" class="mode-note"></div>
     <div id="modeNote" class="mode-note"></div>
     <hr class="divider">
     <div class="formula-chip"><span class="k">Formula</span><span class="v" id="sFormula"></span></div>
@@ -55,7 +62,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -96,7 +103,7 @@
 
   document.querySelectorAll('input[name="txMode"]').forEach(r => {
     r.checked = r.value === txMode;
-    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); saveMode(); });
+    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); showSSState(); saveMode(); });
     r.addEventListener("click", () => { if (r.checked && r.value === txMode && $("modeNote").classList.contains("err")) saveMode(); });
   });
   handleReady.then(() => {
@@ -104,9 +111,51 @@
     else setModeNote("Current mode: " + MODE_NAME[txMode], "");
   });
 
-  /* Index + current mode, written together. */
+  /* ----- Table: Start / Stop ----- */
+  function ssErrors() {
+    if (txMode !== "table") return [];
+    return [rangeError("Start", $("startIn").value), rangeError("Stop", $("stopIn").value)].filter(Boolean);
+  }
+  function ssEdits() {
+    if (txMode !== "table" || ssErrors().length) return [];
+    const out = [];
+    if (xc.start) out.push({ target: xc.start, value: String(Number($("startIn").value)) });
+    if (xc.stop) out.push({ target: xc.stop, value: String(Number($("stopIn").value)) });
+    return out;
+  }
+  function showSSState() {
+    const isTable = txMode === "table";
+    $("ssFields").classList.toggle("hidden", !isTable);
+    ["startIn", "stopIn"].forEach(id => {
+      const name = id === "startIn" ? "Start" : "Stop";
+      $(id).classList.toggle("bad", isTable && $(id).value !== "" && !!rangeError(name, $(id).value));
+    });
+    if (!isTable) { $("ssNote").textContent = ""; return; }
+    const errs = ssErrors().filter(e => !/is empty/.test(e));
+    $("ssNote").className = "mode-note" + (errs.length ? " err" : "");
+    $("ssNote").textContent = errs.length ? "⚠ " + errs.join(" ")
+      : (!xc.start || !xc.stop) ? "Start/Stop XML locations are not set in Settings." : "";
+  }
+  async function saveSS() {
+    showSSState();
+    const edits = ssEdits();
+    if (!edits.length || !xmlHandle) return;
+    try {
+      await writeIntoXmlFile(xmlHandle, edits, retryNote($("ssNote")));
+      $("ssNote").className = "mode-note ok";
+      $("ssNote").textContent = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
+    } catch (e) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Not saved: " + e.message; }
+  }
+  [["startIn", KEYS.startVal], ["stopIn", KEYS.stopVal]].forEach(([id, key]) => {
+    const v = store.get(key); if (v !== null) $(id).value = v;
+    $(id).addEventListener("input", () => { store.set(key, $(id).value); showSSState(); });
+    $(id).addEventListener("change", saveSS);   // when leaving the field or pressing Enter
+  });
+  showSSState();
+
+  /* Index + current mode (+ Start/Stop in Table mode), written together. */
   function allEdits() {
-    return [{ target: xc.target, value: $("rIndex").textContent }].concat(modeEdits(rules, txMode));
+    return [{ target: xc.target, value: $("rIndex").textContent }].concat(modeEdits(rules, txMode), ssEdits());
   }
 
   async function saveToXml() {
@@ -116,7 +165,8 @@
       await writeIntoXmlFile(xmlHandle, allEdits(), retryNote($("xmlNote")));
       $("xmlNote").className = "xml-note ok";
       $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where +
-        (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "");
+        (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "") +
+        (txMode === "table" && xc.start && xc.stop ? " · Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) : "");
       $("writeXml").classList.add("hidden");
     } catch (e) {
       $("xmlNote").className = "xml-note err";
@@ -133,6 +183,8 @@
     const F = toNum($("fInput").value);
     if (!isFinite(F)) return setMsg(msg, "Please enter a valid number for F.", "err");
     store.set(KEYS.lastF, String(F));
+    const ssErr = ssErrors();
+    if (ssErr.length) { showSSState(); return setMsg(msg, "Table mode: " + ssErr.join(" "), "err"); }
 
     let id;
     try { id = cfg.formula(F); } catch (e) { return setMsg(msg, "Error evaluating the formula: " + e.message, "err"); }

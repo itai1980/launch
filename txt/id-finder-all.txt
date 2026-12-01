@@ -162,6 +162,19 @@ button.small { padding: 4px 10px; font-size: .85rem; }
 .mode-note { margin-top: 8px; font-size: .85rem; color: var(--muted); text-align: center; min-height: 1.2em; overflow-wrap: anywhere; }
 .mode-note.ok { color: var(--ok); font-weight: 700; } .mode-note.err { color: var(--err); font-weight: 700; }
 .divider { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+
+/* ===== Start / Stop ===== */
+h3.sub { font-size: 1rem; margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid var(--border); }
+.ss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 8px; }
+.ss-box { padding: 12px 14px; border-radius: 12px; border: 1.5px dashed var(--border); display: grid; gap: 6px; }
+.ss-box.set { border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--soft); }
+.ss-box .k { font-size: .8rem; font-weight: 700; color: var(--muted); }
+.ss-box .v { font-family: ui-monospace, Consolas, monospace; font-weight: 800; color: var(--accent); overflow-wrap: anywhere; }
+.ss-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; animation: pop .2s ease-out; }
+.ss-field { display: grid; gap: 4px; }
+.ss-field span { font-size: .8rem; font-weight: 800; color: var(--muted); }
+.ss-field input { font-size: 1.15rem; padding: 10px 12px; border-radius: 12px; width: 100%; }
+input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 18%, transparent) !important; }
 </style>
 </head>
 <body>
@@ -186,6 +199,13 @@ button.small { padding: 4px 10px; font-size: .85rem; }
       <label><input type="radio" name="txMode" value="table"><span>Table</span></label>
       <label><input type="radio" name="txMode" value="fixed"><span>Fixed</span></label>
     </div>
+    <div id="ssFields" class="ss-fields hidden">
+      <label class="ss-field"><span>Start</span>
+        <input id="startIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+      <label class="ss-field"><span>Stop</span>
+        <input id="stopIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+    </div>
+    <div id="ssNote" class="mode-note"></div>
     <div id="modeNote" class="mode-note"></div>
     <hr class="divider">
     <div class="formula-chip"><span class="k">Formula</span><span class="v" id="sFormula"></span></div>
@@ -271,7 +291,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     <div id="xmlPicker" class="hidden">
       <div class="target-box" id="targetBox">No location selected yet – click a value in the tree.</div>
       <div id="pickBanner" class="pick-banner hidden">
-        <span>Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.</span>
+        <span id="pickBannerText">Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.</span>
         <button id="cancelPick" class="secondary">Cancel</button>
       </div>
       <div class="row" style="margin:10px 0">
@@ -294,6 +314,25 @@ button.small { padding: 4px 10px; font-size: .85rem; }
       <button id="addRule">＋ Add parameter from the XML</button>
     </div>
     <div id="modeMsg" class="msg"></div>
+
+    <h3 class="sub">Table: Start / Stop</h3>
+    <p class="muted">When <b>Table</b> is selected, the user also types <b>Start</b> and <b>Stop</b> (whole numbers from 0 to 599).
+      Choose where each one is written in the XML.</p>
+    <div class="ss-grid">
+      <div class="ss-box" id="startBox">
+        <div class="k">Start → XML location</div>
+        <div class="v" id="startPath">Not set</div>
+        <div class="muted" id="startCur"></div>
+        <div class="row"><button id="pickStart" class="small">Choose location</button><button id="clearStart" class="danger small hidden">Clear</button></div>
+      </div>
+      <div class="ss-box" id="stopBox">
+        <div class="k">Stop → XML location</div>
+        <div class="v" id="stopPath">Not set</div>
+        <div class="muted" id="stopCur"></div>
+        <div class="row"><button id="pickStop" class="small">Choose location</button><button id="clearStop" class="danger small hidden">Clear</button></div>
+      </div>
+    </div>
+    <div id="ssMsg" class="msg"></div>
   </section>
 
   <section class="card" id="secStatus">
@@ -320,6 +359,9 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     xmlTarget: "idFinder.xmlTarget",  // JSON: { path: [childIndex...], tags: [...], attr: name|null }
     modeRules: "idFinder.modeRules",  // JSON: [{ target, table: "value", fixed: "value" }]
     txMode: "idFinder.txMode",        // "table" | "fixed"
+    startTarget: "idFinder.startTarget", // XML location for Table → Start
+    stopTarget: "idFinder.stopTarget",   // XML location for Table → Stop
+    startVal: "idFinder.startVal", stopVal: "idFinder.stopVal",
     collapsed: "idFinder.collapsed"   // JSON: { sectionId: true }
   };
 
@@ -678,7 +720,21 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     try { xml = JSON.parse(store.get(KEYS.xml) || "null"); } catch (e) {}
     try { target = JSON.parse(store.get(KEYS.xmlTarget) || "null"); } catch (e) {}
     try { rules = JSON.parse(store.get(KEYS.modeRules) || "[]") || []; } catch (e) {}
-    return { xml, target, rules };
+    let start = null, stop = null;
+    try { start = JSON.parse(store.get(KEYS.startTarget) || "null"); } catch (e) {}
+    try { stop = JSON.parse(store.get(KEYS.stopTarget) || "null"); } catch (e) {}
+    return { xml, target, rules, start, stop };
+  }
+
+  /* Start / Stop: whole numbers from 0 to 599. Returns an error text, or "" when valid. */
+  const RANGE_MIN = 0, RANGE_MAX = 599;
+  function rangeError(name, v) {
+    const t = String(v ?? "").trim();
+    if (t === "") return name + " is empty.";
+    if (!/^\d+$/.test(t)) return name + " must be a whole number from " + RANGE_MIN + " to " + RANGE_MAX + ".";
+    const n = Number(t);
+    if (n < RANGE_MIN || n > RANGE_MAX) return name + " must be between " + RANGE_MIN + " and " + RANGE_MAX + ".";
+    return "";
   }
 
   /* XML edits for a Transmitter mode ("table" | "fixed"). */
@@ -762,7 +818,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
                       loadConfig, findRow, previousRow, renderRow,
-                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, loadXmlConfig,
+                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, rangeError, RANGE_MIN, RANGE_MAX, loadXmlConfig,
                       canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile };
 })(window);
 </script>
@@ -779,7 +835,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
   "use strict";
   const { canPickFile, idbSet, pickXmlHandle, ensureWritePermission, KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
           readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, loadXmlConfig } = IdFinder;
-  let rules = [], pickingRule = false;
+  let rules = [], pickFor = null, startT = null, stopT = null;   // pickFor: null | "rule" | "start" | "stop"
   let compiled = null, table = null, raw = null, fileName = null;
   let xml = null, xmlTarget = null;
 
@@ -902,7 +958,8 @@ button.small { padding: 4px 10px; font-size: .85rem; }
   function chip(text, cls, target, title) {
     const b = document.createElement("span");
     b.className = "xchip " + cls; b.textContent = text; if (title) b.title = title;
-    b.addEventListener("click", () => pickingRule ? addRule(target) : selectTarget(target));
+    b.addEventListener("click", () => pickFor === "rule" ? addRule(target)
+      : pickFor === "start" || pickFor === "stop" ? setSS(pickFor, target) : selectTarget(target));
     b.dataset.key = JSON.stringify(target);
     return b;
   }
@@ -942,7 +999,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
 
   function markSelected() {
     const key = xmlTarget ? JSON.stringify(xmlTarget) : null;
-    const ruleKeys = new Set(rules.map(r => JSON.stringify(r.target)));
+    const ruleKeys = new Set(rules.map(r => JSON.stringify(r.target)).concat([startT, stopT].filter(Boolean).map(t => JSON.stringify(t))));
     document.querySelectorAll("#xmlTree .xchip").forEach(c => {
       c.classList.toggle("sel", c.dataset.key === key);
       c.classList.toggle("rule", ruleKeys.has(c.dataset.key));
@@ -986,7 +1043,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
     await idbSet("xmlHandle", handle || undefined).catch(() => {});
     xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
-    setTimeout(renderRules, 0);
+    setTimeout(() => { renderRules(); renderSS(); }, 0);
     setMsg($("xmlMsg"), handle
       ? "Connected to " + file.name + ". Now click where the number should go."
       : "XML loaded. Now click where the number should go.", "ok");
@@ -1019,7 +1076,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     $("xmlMode").textContent = "";
     $("xmlPicker").classList.add("hidden"); $("xmlTree").innerHTML = "";
     $("xmlBadge").textContent = "Not loaded"; $("xmlBadge").className = "badge no";
-    setMsg($("xmlMsg"), "", ""); setPicking(false); renderRules(); updateReady();
+    setMsg($("xmlMsg"), "", ""); setPicking(null); renderRules(); renderSS(); updateReady();
   });
 
   /* ---------- Transmitter mode parameters ---------- */
@@ -1060,12 +1117,52 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     markSelected();
   }
 
-  function setPicking(on) {
-    pickingRule = on;
+  const PICK_TEXT = {
+    rule: "Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.",
+    start: "Choosing where <b>Start</b> is written – click the value in the tree below.",
+    stop: "Choosing where <b>Stop</b> is written – click the value in the tree below."
+  };
+  function setPicking(what) {
+    pickFor = what || null;
+    const on = !!pickFor;
+    if (on) $("pickBannerText").innerHTML = PICK_TEXT[pickFor];
     $("pickBanner").classList.toggle("hidden", !on);
     $("xmlTree").classList.toggle("picking", on);
-    $("addRule").disabled = on;
+    ["addRule", "pickStart", "pickStop"].forEach(id => { $(id).disabled = on; });
   }
+  function startPicking(what, msgEl) {
+    if (!xml) { setMsg(msgEl, "Load the XML file in section 3 first.", "err"); return; }
+    setMsg(msgEl, "", "");
+    setPicking(what);
+    setCollapsed("secXml", false);
+    $("pickBanner").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /* ----- Table: Start / Stop locations ----- */
+  function renderSS() {
+    let doc = null; try { doc = xml ? parseXml(xml.text) : null; } catch (e) {}
+    [["start", startT], ["stop", stopT]].forEach(([w, t]) => {
+      $(w + "Path").textContent = t ? describeTarget(t) : "Not set";
+      $(w + "Box").classList.toggle("set", !!t);
+      $("clear" + (w === "start" ? "Start" : "Stop")).classList.toggle("hidden", !t);
+      let cur = "";
+      if (t && doc) { const el = resolveTarget(doc, t); cur = el ? "Current value in the file: " + (currentValue(el, t) || "(empty)") : "⚠ Not found in the current XML – choose again."; }
+      $(w + "Cur").textContent = cur;
+    });
+    markSelected();
+  }
+  function setSS(which, target) {
+    if (which === "start") startT = target; else stopT = target;
+    store.set(which === "start" ? KEYS.startTarget : KEYS.stopTarget, JSON.stringify(target));
+    setPicking(null); renderSS();
+    setMsg($("ssMsg"), (which === "start" ? "Start" : "Stop") + " will be written to " + describeTarget(target) + ".", "ok");
+    setCollapsed("secMode", false);
+    $("startBox").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  $("pickStart").addEventListener("click", () => startPicking("start", $("ssMsg")));
+  $("pickStop").addEventListener("click", () => startPicking("stop", $("ssMsg")));
+  $("clearStart").addEventListener("click", () => { startT = null; store.del(KEYS.startTarget); renderSS(); });
+  $("clearStop").addEventListener("click", () => { stopT = null; store.del(KEYS.stopTarget); renderSS(); });
 
   function addRule(target) {
     const key = JSON.stringify(target);
@@ -1078,19 +1175,13 @@ button.small { padding: 4px 10px; font-size: .85rem; }
       saveRules();
       setMsg($("modeMsg"), "Added " + describeTarget(target) + " – now type its value for Table and for Fixed.", "ok");
     }
-    setPicking(false); renderRules();
+    setPicking(null); renderRules();
     setCollapsed("secMode", false);
     $("secMode").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  $("addRule").addEventListener("click", () => {
-    if (!xml) { setMsg($("modeMsg"), "Load the XML file in section 3 first.", "err"); return; }
-    setMsg($("modeMsg"), "", "");
-    setPicking(true);
-    setCollapsed("secXml", false);
-    $("pickBanner").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-  $("cancelPick").addEventListener("click", () => setPicking(false));
+  $("addRule").addEventListener("click", () => startPicking("rule", $("modeMsg")));
+  $("cancelPick").addEventListener("click", () => setPicking(null));
 
   /* ---------- Collapsible sections ---------- */
   let collapsed = {};
@@ -1122,7 +1213,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     setMsg($("csvMsg"), "The previously saved file was not read correctly (it is an Excel file). Please load it again.", "warn");
   }
   const xc = loadXmlConfig();
-  rules = xc.rules || [];
+  rules = xc.rules || []; startT = xc.start; stopT = xc.stop;
   if (xc.xml) {
     xml = xc.xml; xmlTarget = xc.target; showXml();
     IdFinder.idbGet("xmlHandle").then(h => {
@@ -1131,13 +1222,14 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     });
   }
   renderRules();
+  renderSS();
   updateReady();
 })();
   } else {
     /* ===== Enter F screen ===== */
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -1178,7 +1270,7 @@ button.small { padding: 4px 10px; font-size: .85rem; }
 
   document.querySelectorAll('input[name="txMode"]').forEach(r => {
     r.checked = r.value === txMode;
-    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); saveMode(); });
+    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); showSSState(); saveMode(); });
     r.addEventListener("click", () => { if (r.checked && r.value === txMode && $("modeNote").classList.contains("err")) saveMode(); });
   });
   handleReady.then(() => {
@@ -1186,9 +1278,51 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     else setModeNote("Current mode: " + MODE_NAME[txMode], "");
   });
 
-  /* Index + current mode, written together. */
+  /* ----- Table: Start / Stop ----- */
+  function ssErrors() {
+    if (txMode !== "table") return [];
+    return [rangeError("Start", $("startIn").value), rangeError("Stop", $("stopIn").value)].filter(Boolean);
+  }
+  function ssEdits() {
+    if (txMode !== "table" || ssErrors().length) return [];
+    const out = [];
+    if (xc.start) out.push({ target: xc.start, value: String(Number($("startIn").value)) });
+    if (xc.stop) out.push({ target: xc.stop, value: String(Number($("stopIn").value)) });
+    return out;
+  }
+  function showSSState() {
+    const isTable = txMode === "table";
+    $("ssFields").classList.toggle("hidden", !isTable);
+    ["startIn", "stopIn"].forEach(id => {
+      const name = id === "startIn" ? "Start" : "Stop";
+      $(id).classList.toggle("bad", isTable && $(id).value !== "" && !!rangeError(name, $(id).value));
+    });
+    if (!isTable) { $("ssNote").textContent = ""; return; }
+    const errs = ssErrors().filter(e => !/is empty/.test(e));
+    $("ssNote").className = "mode-note" + (errs.length ? " err" : "");
+    $("ssNote").textContent = errs.length ? "⚠ " + errs.join(" ")
+      : (!xc.start || !xc.stop) ? "Start/Stop XML locations are not set in Settings." : "";
+  }
+  async function saveSS() {
+    showSSState();
+    const edits = ssEdits();
+    if (!edits.length || !xmlHandle) return;
+    try {
+      await writeIntoXmlFile(xmlHandle, edits, retryNote($("ssNote")));
+      $("ssNote").className = "mode-note ok";
+      $("ssNote").textContent = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
+    } catch (e) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Not saved: " + e.message; }
+  }
+  [["startIn", KEYS.startVal], ["stopIn", KEYS.stopVal]].forEach(([id, key]) => {
+    const v = store.get(key); if (v !== null) $(id).value = v;
+    $(id).addEventListener("input", () => { store.set(key, $(id).value); showSSState(); });
+    $(id).addEventListener("change", saveSS);   // when leaving the field or pressing Enter
+  });
+  showSSState();
+
+  /* Index + current mode (+ Start/Stop in Table mode), written together. */
   function allEdits() {
-    return [{ target: xc.target, value: $("rIndex").textContent }].concat(modeEdits(rules, txMode));
+    return [{ target: xc.target, value: $("rIndex").textContent }].concat(modeEdits(rules, txMode), ssEdits());
   }
 
   async function saveToXml() {
@@ -1198,7 +1332,8 @@ button.small { padding: 4px 10px; font-size: .85rem; }
       await writeIntoXmlFile(xmlHandle, allEdits(), retryNote($("xmlNote")));
       $("xmlNote").className = "xml-note ok";
       $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where +
-        (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "");
+        (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "") +
+        (txMode === "table" && xc.start && xc.stop ? " · Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) : "");
       $("writeXml").classList.add("hidden");
     } catch (e) {
       $("xmlNote").className = "xml-note err";
@@ -1215,6 +1350,8 @@ button.small { padding: 4px 10px; font-size: .85rem; }
     const F = toNum($("fInput").value);
     if (!isFinite(F)) return setMsg(msg, "Please enter a valid number for F.", "err");
     store.set(KEYS.lastF, String(F));
+    const ssErr = ssErrors();
+    if (ssErr.length) { showSSState(); return setMsg(msg, "Table mode: " + ssErr.join(" "), "err"); }
 
     let id;
     try { id = cfg.formula(F); } catch (e) { return setMsg(msg, "Error evaluating the formula: " + e.message, "err"); }
