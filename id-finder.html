@@ -23,6 +23,13 @@
   </section>
 
   <section id="main" class="card f-card hidden">
+    <div class="mode-title">TRANSMITTER MODE</div>
+    <div class="seg" role="radiogroup" aria-label="Transmitter mode">
+      <label><input type="radio" name="txMode" value="table"><span>Table</span></label>
+      <label><input type="radio" name="txMode" value="fixed"><span>Fixed</span></label>
+    </div>
+    <div id="modeNote" class="mode-note"></div>
+    <hr class="divider">
     <div class="formula-chip"><span class="k">Formula</span><span class="v" id="sFormula"></span></div>
     <div class="f-row">
       <label class="f-label" for="fInput">F =</label>
@@ -48,7 +55,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyToXml, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -64,17 +71,52 @@
   const xc = loadXmlConfig();
   const xmlReady = !!(xc.xml && xc.target);
   let xmlHandle = null;
-  idbGet("xmlHandle").then(h => { xmlHandle = h || null; });
+  const handleReady = idbGet("xmlHandle").then(h => { xmlHandle = h || null; });
+  const rules = xc.rules || [];
+  const MODE_NAME = { table: "Table", fixed: "Fixed" };
+  let txMode = store.get(KEYS.txMode);
+  if (txMode !== "table" && txMode !== "fixed") txMode = null;
+  const retryNote = (el) => (n, max) => { el.className = el.className.replace(/ (ok|err)/g, "");
+    el.textContent = "The file seems to be open in another program – retrying (" + n + "/" + (max - 1) + ")…"; };
+
+  /* ----- Transmitter mode ----- */
+  function setModeNote(text, kind) { $("modeNote").textContent = text; $("modeNote").className = "mode-note" + (kind ? " " + kind : ""); }
+
+  async function saveMode() {
+    if (!txMode) return;
+    if (!rules.length) return setModeNote(MODE_NAME[txMode] + " selected · no XML parameters are set for Transmitter mode in Settings.", "");
+    if (!xc.xml) return setModeNote("No XML file in Settings.", "err");
+    if (!xmlHandle) return setModeNote(MODE_NAME[txMode] + " selected · not connected to the XML file – it will be included in Download XML.", "");
+    setModeNote("Saving " + MODE_NAME[txMode] + " to " + xmlHandle.name + "…", "");
+    try {
+      await writeIntoXmlFile(xmlHandle, modeEdits(rules, txMode), retryNote($("modeNote")));
+      setModeNote("✓ " + MODE_NAME[txMode] + " saved into " + xmlHandle.name + " (" + rules.length + " parameter" + (rules.length > 1 ? "s" : "") + ")", "ok");
+    } catch (e) { setModeNote("⚠ Not saved: " + e.message + " – click the mode again to retry.", "err"); }
+  }
+
+  document.querySelectorAll('input[name="txMode"]').forEach(r => {
+    r.checked = r.value === txMode;
+    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); saveMode(); });
+    r.addEventListener("click", () => { if (r.checked && r.value === txMode && $("modeNote").classList.contains("err")) saveMode(); });
+  });
+  handleReady.then(() => {
+    if (!txMode) setModeNote("Choose a mode.", "");
+    else setModeNote("Current mode: " + MODE_NAME[txMode], "");
+  });
+
+  /* Index + current mode, written together. */
+  function allEdits() {
+    return [{ target: xc.target, value: $("rIndex").textContent }].concat(modeEdits(rules, txMode));
+  }
 
   async function saveToXml() {
     const v = $("rIndex").textContent, where = describeTarget(xc.target);
     $("xmlNote").className = "xml-note"; $("xmlNote").textContent = "Saving to " + xmlHandle.name + "…";
     try {
-      await writeIntoXmlFile(xmlHandle, xc.target, v, (n, max) => {
-        $("xmlNote").textContent = "The file seems to be open in another program – retrying (" + n + "/" + (max - 1) + ")…";
-      });
+      await writeIntoXmlFile(xmlHandle, allEdits(), retryNote($("xmlNote")));
       $("xmlNote").className = "xml-note ok";
-      $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where;
+      $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where +
+        (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "");
       $("writeXml").classList.add("hidden");
     } catch (e) {
       $("xmlNote").className = "xml-note err";
@@ -120,7 +162,7 @@
 
   $("downloadXml").addEventListener("click", () => {
     try {
-      const out = applyToXml(xc.xml.text, xc.target, $("rIndex").textContent);
+      const out = applyEditsToXml(xc.xml.text, allEdits());
       const url = URL.createObjectURL(new Blob([out], { type: "application/xml" }));
       const a = document.createElement("a");
       a.href = url; a.download = xc.xml.name || "output.xml";

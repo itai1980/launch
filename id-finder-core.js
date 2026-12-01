@@ -10,7 +10,10 @@
     headerMode: "idFinder.headerMode", // "auto" | "yes" | "no"
     lastF: "idFinder.lastF",
     xml: "idFinder.xml",              // JSON: { name, text }
-    xmlTarget: "idFinder.xmlTarget"   // JSON: { path: [childIndex...], tags: [...], attr: name|null }
+    xmlTarget: "idFinder.xmlTarget",  // JSON: { path: [childIndex...], tags: [...], attr: name|null }
+    modeRules: "idFinder.modeRules",  // JSON: [{ target, table: "value", fixed: "value" }]
+    txMode: "idFinder.txMode",        // "table" | "fixed"
+    collapsed: "idFinder.collapsed"   // JSON: { sectionId: true }
   };
 
   const store = {
@@ -347,24 +350,34 @@
     return target.attr ? el.getAttribute(target.attr) : el.textContent;
   }
 
-  /* Write value into the XML text and return the new text (keeps the XML declaration). */
-  function applyToXml(text, target, value) {
+  /* Apply a list of edits [{ target, value }] to the XML text and return the new text (keeps the XML declaration). */
+  function applyEditsToXml(text, edits) {
     const doc = parseXml(text);
-    const el = resolveTarget(doc, target);
-    if (!el) throw new Error("The selected XML location no longer exists – choose it again in Settings.");
-    if (target.attr) el.setAttribute(target.attr, value);
-    else el.textContent = value;
+    for (const ed of edits) {
+      const el = resolveTarget(doc, ed.target);
+      if (!el) throw new Error("The XML location " + describeTarget(ed.target) + " no longer exists – choose it again in Settings.");
+      if (ed.target.attr) el.setAttribute(ed.target.attr, ed.value);
+      else el.textContent = ed.value;
+    }
     let out = new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, "");
     const decl = text.match(/^\s*<\?xml[^>]*\?>\s*/);   // keep the original declaration and line break
     if (decl) out = decl[0].replace(/^\s+/, "").replace(/encoding=["'][^"']*["']/i, 'encoding="UTF-8"') + out;
     return out;
   }
+  function applyToXml(text, target, value) { return applyEditsToXml(text, [{ target, value }]); }
 
   function loadXmlConfig() {
-    let xml = null, target = null;
+    let xml = null, target = null, rules = [];
     try { xml = JSON.parse(store.get(KEYS.xml) || "null"); } catch (e) {}
     try { target = JSON.parse(store.get(KEYS.xmlTarget) || "null"); } catch (e) {}
-    return { xml, target };
+    try { rules = JSON.parse(store.get(KEYS.modeRules) || "[]") || []; } catch (e) {}
+    return { xml, target, rules };
+  }
+
+  /* XML edits for a Transmitter mode ("table" | "fixed"). */
+  function modeEdits(rules, mode) {
+    if (mode !== "table" && mode !== "fixed") return [];
+    return (rules || []).map(r => ({ target: r.target, value: r[mode] ?? "" }));
   }
 
   /* ---------- Direct file access (Chrome / Edge): remember the chosen XML file ---------- */
@@ -413,14 +426,15 @@
     return err;
   }
 
-  async function writeIntoXmlFile(handle, target, value, onRetry) {
+  /* edits: [{ target, value }] – all written in one save. */
+  async function writeIntoXmlFile(handle, edits, onRetry) {
     if (!(await ensureWritePermission(handle))) throw new Error("Permission to edit " + handle.name + " was not given.");
     let lastErr = null;
     for (let attempt = 1; attempt <= LOCK_RETRIES; attempt++) {
       let w = null;
       try {
         const text = await readXmlFile(await handle.getFile());
-        const out = applyToXml(text, target, value);           // XML errors are thrown right away (no retry)
+        const out = applyEditsToXml(text, edits);              // XML errors are thrown right away (no retry)
         try {
           w = await handle.createWritable();
           await w.write(out); await w.close(); w = null;
@@ -441,6 +455,6 @@
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
                       loadConfig, findRow, previousRow, renderRow,
-                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, loadXmlConfig,
+                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, loadXmlConfig,
                       canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile };
 })(window);
