@@ -35,7 +35,7 @@
         <label class="ss-field"><span>Stop</span>
           <input id="stopIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
       </div>
-      <button id="setSS" class="set-btn">Set</button>
+      <button id="setSS" class="set-btn">Set to xml</button>
     </div>
     <div id="ssNote" class="mode-note"></div>
     <div id="modeNote" class="mode-note"></div>
@@ -55,9 +55,7 @@
     <div class="k">Index to xml</div>
     <div class="v" id="rIndex"></div>
     <div class="actions">
-      <button id="writeXml" class="hidden">🔄 Save to XML again</button>
-      <button id="downloadXml" class="hidden">⬇ Download XML</button>
-      <button id="copy" class="secondary">Copy</button>
+      <button id="setXml" class="set-btn">Set to xml</button>
     </div>
     <div id="xmlNote" class="xml-note"></div>
   </section>
@@ -67,7 +65,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile, restartAfterSave } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, idbGet, writeIntoXmlFile, restartAfterSave } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -91,45 +89,40 @@
   const retryNote = (el) => (n, max) => { el.className = el.className.replace(/ (ok|err)/g, "");
     el.textContent = "The file seems to be open in another program – retrying (" + n + "/" + (max - 1) + ")…"; };
 
-  /* ----- Transmitter mode ----- */
+  /* ----- Transmitter mode: switching only changes the screen (nothing is written) ----- */
   function setModeNote(text, kind) { $("modeNote").textContent = text; $("modeNote").className = "mode-note" + (kind ? " " + kind : ""); }
-
-  async function saveMode() {
-    if (!txMode) return;
-    if (!rules.length) return setModeNote(MODE_NAME[txMode] + " selected · no XML parameters are set for Transmitter mode in Settings.", "");
-    if (!xc.xml) return setModeNote("No XML file in Settings.", "err");
-    if (!xmlHandle) return setModeNote(MODE_NAME[txMode] + " selected · not connected to the XML file – it will be included in Download XML.", "");
-    setModeNote("Saving " + MODE_NAME[txMode] + " to " + xmlHandle.name + "…", "");
-    try {
-      await writeIntoXmlFile(xmlHandle, modeEdits(rules, txMode), retryNote($("modeNote")));
-      const okText = "✓ " + MODE_NAME[txMode] + " saved into " + xmlHandle.name + " (" + rules.length + " parameter" + (rules.length > 1 ? "s" : "") + ")";
-      setModeNote(okText, "ok");
-      const rs = await restartAfterSave();
-      if (rs) setModeNote(okText + " · " + rs, rs.startsWith("⚠") ? "err" : "ok");
-    } catch (e) { setModeNote("⚠ Not saved: " + e.message + " – click the mode again to retry.", "err"); }
-  }
-
   document.querySelectorAll('input[name="txMode"]').forEach(r => {
     r.checked = r.value === txMode;
-    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); showSSState(); saveMode(); });
-    r.addEventListener("click", () => { if (r.checked && r.value === txMode && $("modeNote").classList.contains("err")) saveMode(); });
+    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); setModeNote("", ""); showSSState(); });
   });
-  handleReady.then(() => {
-    if (!txMode) setModeNote("Choose a mode.", "");
-    else setModeNote("Current mode: " + MODE_NAME[txMode], "");
-  });
+  handleReady.then(() => { if (!txMode) setModeNote("Choose a mode.", ""); });
+
+  /* Write edits to the XML file, then restart the program (desktop app). Used only by the "Set to xml" buttons. */
+  async function setToXml(edits, noteEl, baseClass, okText) {
+    const say = (t, k) => { noteEl.className = baseClass + (k ? " " + k : ""); noteEl.textContent = t; };
+    if (!xc.xml) return say("⚠ No XML file in Settings (section 3).", "err");
+    if (!xmlHandle) {                                    // browser without direct file access: download a copy
+      try {
+        const out = applyEditsToXml(xc.xml.text, edits);
+        const url = URL.createObjectURL(new Blob([out], { type: "application/xml" }));
+        const a = document.createElement("a"); a.href = url; a.download = xc.xml.name || "output.xml";
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+        return say("✓ Not connected to the file on disk – downloaded an updated " + a.download, "ok");
+      } catch (e) { return say("⚠ " + e.message, "err"); }
+    }
+    say("Saving to " + xmlHandle.name + "…", "");
+    try {
+      await writeIntoXmlFile(xmlHandle, edits, retryNote(noteEl));
+      say(okText + " into " + xmlHandle.name, "ok");
+      const rs = await restartAfterSave();
+      if (rs) say(noteEl.textContent + " · " + rs, rs.startsWith("⚠") ? "err" : "ok");
+    } catch (e) { say("⚠ Not saved: " + e.message + " – press Set to xml again.", "err"); }
+  }
 
   /* ----- Table: Start / Stop ----- */
   function ssErrors() {
     if (txMode !== "table") return [];
     return [rangeError("Start", $("startIn").value), rangeError("Stop", $("stopIn").value)].filter(Boolean);
-  }
-  function ssEdits() {
-    if (txMode !== "table" || ssErrors().length) return [];
-    const out = [];
-    if (xc.start) out.push({ target: xc.start, value: String(Number($("startIn").value)) });
-    if (xc.stop) out.push({ target: xc.stop, value: String(Number($("stopIn").value)) });
-    return out;
   }
   function showSSState() {
     const isTable = txMode === "table", isFixed = txMode === "fixed";
@@ -146,56 +139,25 @@
     $("ssNote").textContent = errs.length ? "⚠ " + errs.join(" ")
       : (!xc.start || !xc.stop) ? "Start/Stop XML locations are not set in Settings." : "";
   }
-  async function saveSS() {
+  function setTable() {
     showSSState();
-    const note = $("ssNote"), errs = ssErrors();
-    const say = (t, k) => { note.className = "mode-note" + (k ? " " + k : ""); note.textContent = t; };
-    if (errs.length) return say("⚠ " + errs.join(" "), "err");
-    if (!xc.start || !xc.stop) return say("⚠ Choose the Start and Stop XML locations in Settings (section 4) first.", "err");
-    if (!xmlHandle) return say("⚠ Not connected to the XML file – connect it in Settings (section 3).", "err");
-    const edits = ssEdits();
-    say("Saving…", "");
-    try {
-      await writeIntoXmlFile(xmlHandle, edits, retryNote($("ssNote")));
-      $("ssNote").className = "mode-note ok";
-      const okText = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
-      $("ssNote").textContent = okText;
-      const rs = await restartAfterSave();
-      if (rs) { $("ssNote").textContent = okText + " · " + rs; if (rs.startsWith("⚠")) $("ssNote").className = "mode-note err"; }
-    } catch (e) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Not saved: " + e.message; }
+    const errs = ssErrors();
+    if (errs.length) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ " + errs.join(" "); return; }
+    if (!xc.start || !xc.stop) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Choose the Start and Stop XML locations in Settings (section 4) first."; return; }
+    const start = String(Number($("startIn").value)), stop = String(Number($("stopIn").value));
+    const edits = modeEdits(rules, "table").concat([{ target: xc.start, value: start }, { target: xc.stop, value: stop }]);
+    setToXml(edits, $("ssNote"), "mode-note", "✓ Table · Start " + start + " / Stop " + stop + " saved");
   }
   [["startIn", KEYS.startVal], ["stopIn", KEYS.stopVal]].forEach(([id, key]) => {
     const v = store.get(key);
     $(id).value = v !== null ? v : (id === "startIn" ? "0" : "");   // Start defaults to 0
     $(id).addEventListener("input", () => { store.set(key, $(id).value); showSSState(); });
-    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") saveSS(); });
+    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") setTable(); });
   });
-  $("setSS").addEventListener("click", saveSS);
+  $("setSS").addEventListener("click", setTable);
   showSSState();
 
-  /* Index + current mode (+ Start/Stop in Table mode), written together. */
-  function allEdits() {
-    return [{ target: xc.target, value: $("rIndex").textContent }].concat(modeEdits(rules, txMode), ssEdits());
-  }
-
-  async function saveToXml() {
-    const v = $("rIndex").textContent, where = describeTarget(xc.target);
-    $("xmlNote").className = "xml-note"; $("xmlNote").textContent = "Saving to " + xmlHandle.name + "…";
-    try {
-      await writeIntoXmlFile(xmlHandle, allEdits(), retryNote($("xmlNote")));
-      $("xmlNote").className = "xml-note ok";
-      $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where +
-        (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "") +
-        (txMode === "table" && xc.start && xc.stop ? " · Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) : "");
-      $("writeXml").classList.add("hidden");
-      const rs = await restartAfterSave();
-      if (rs) { $("xmlNote").textContent += " · " + rs; if (rs.startsWith("⚠")) $("xmlNote").className = "xml-note err"; }
-    } catch (e) {
-      $("xmlNote").className = "xml-note err";
-      $("xmlNote").textContent = "⚠ Not saved: " + e.message;
-      $("writeXml").classList.remove("hidden");
-    }
-  }
+  /* ----- Fixed: Calculate shows the number, "Set to xml" writes it ----- */
   $("sFormula").textContent = "ID = " + cfg.formulaSrc;
   $("main").classList.remove("hidden");
 
@@ -205,8 +167,6 @@
     const F = toNum($("fInput").value);
     if (!isFinite(F)) return setMsg(msg, "Please enter a valid number for F.", "err");
     store.set(KEYS.lastF, String(F));
-    const ssErr = ssErrors();
-    if (ssErr.length) { showSSState(); return setMsg(msg, "Table mode: " + ssErr.join(" "), "err"); }
 
     let id;
     try { id = cfg.formula(F); } catch (e) { return setMsg(msg, "Error evaluating the formula: " + e.message, "err"); }
@@ -222,40 +182,23 @@
     if (prevN < 1) return setMsg(msg, "The ID is in the first row – there is no row before it.", "err");
     setMsg(msg, "", "");
     $("rIndex").textContent = String(prevN);
-    $("copy").textContent = "Copy";
-    $("writeXml").classList.add("hidden");
-    $("downloadXml").classList.toggle("hidden", !xmlReady || !!xmlHandle);
     $("xmlNote").className = "xml-note";
-    $("xmlNote").textContent = !xmlReady ? "No XML location set in Settings – the number is not written to any XML."
-      : xmlHandle ? "" : "Not connected to the XML file on disk – use Download XML (or connect the file in Settings).";
+    $("xmlNote").textContent = xmlReady ? "Press Set to xml to write it to " + xc.xml.name + "."
+      : "No XML location set in Settings – the number cannot be written to the XML.";
+    $("setXml").disabled = !xmlReady;
     $("result").classList.remove("hidden");
-    if (xmlReady && xmlHandle) saveToXml();
   }
 
-  $("writeXml").addEventListener("click", saveToXml);
-
-  $("downloadXml").addEventListener("click", () => {
-    try {
-      const out = applyEditsToXml(xc.xml.text, allEdits());
-      const url = URL.createObjectURL(new Blob([out], { type: "application/xml" }));
-      const a = document.createElement("a");
-      a.href = url; a.download = xc.xml.name || "output.xml";
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      $("xmlNote").textContent = "✓ Downloaded " + a.download + " with " + describeTarget(xc.target) + " = " + $("rIndex").textContent;
-    } catch (e) { $("xmlNote").textContent = "⚠ " + e.message; }
-  });
-
-  $("copy").addEventListener("click", () => {
+  $("setXml").addEventListener("click", () => {
+    if (!xmlReady) return;
     const v = $("rIndex").textContent;
-    const done = () => { $("copy").textContent = "Copied ✓"; };
-    if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, () => {});
-    else { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select();
-      try { document.execCommand("copy"); done(); } catch (e) {} t.remove(); }
+    const edits = [{ target: xc.target, value: v }].concat(modeEdits(rules, "fixed"));
+    setToXml(edits, $("xmlNote"), "xml-note", "✓ Fixed · Index " + v + " saved");
   });
 
   $("run").addEventListener("click", run);
   $("fInput").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+  $("fInput").addEventListener("input", () => $("result").classList.add("hidden"));   // the shown number no longer matches F
   const lastF = store.get(KEYS.lastF);
   if (lastF !== null) $("fInput").value = lastF;
 })();

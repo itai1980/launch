@@ -171,3 +171,4 @@ label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
 textarea.script { width: 100%; min-height: 220px; margin-top: 4px; padding: 10px 12px; border-radius: 10px; resize: vertical;
   border: 1.5px solid var(--border); background: #0f1420; color: #d6e2ff; font: .8rem/1.45 ui-monospace, Consolas, monospace; white-space: pre; }
 ol.steps { margin: 12px 0 6px; padding-left: 22px; line-height: 1.7; }
+.mode-note:empty { display: none; }

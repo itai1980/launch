@@ -119,7 +119,7 @@
     <h2>5. Program to restart <span id="progBadge" class="badge no">Not set</span></h2>
     <div id="progBrowser" class="hidden">
       <p class="muted">A web browser cannot close or start programs. Instead, use a small <b>Windows batch script</b> that runs next to this page:
-        it watches the XML file and, every time the XML is saved, closes the program and starts it again.
+        it watches the XML file and, every time the XML is saved (when you press <b>Set to xml</b>), closes the program and starts it again.
         Fill in the two paths – the script below is created for you.</p>
       <div class="row">
         <label for="batXml">XML file (full path):</label>
@@ -148,7 +148,7 @@
         If your computer does not allow running .bat files, ask IT.</p>
     </div>
     <div id="progDesktop" class="hidden">
-      <p class="muted">The program that reads the XML. After every save to the XML (Set, mode change, Calculate) it is
+      <p class="muted">The program that reads the XML. Every time you press <b>Set to xml</b> (Table or Fixed) it is
         <b>closed and started again</b>, so it loads the new values.</p>
       <div class="row">
         <label for="progPath">Program:</label>
@@ -159,7 +159,7 @@
         <label for="progArgs">Arguments (optional):</label>
         <input id="progArgs" type="text" class="ltr grow" placeholder="leave empty if not needed">
       </div>
-      <label class="check" style="margin-top:12px"><input id="progAuto" type="checkbox"> Restart automatically after every save to the XML</label>
+      <label class="check" style="margin-top:12px"><input id="progAuto" type="checkbox"> Restart automatically after every Set to xml</label>
       <div class="row" style="margin-top:12px">
         <button id="testProg">↻ Restart now (test)</button>
       </div>
