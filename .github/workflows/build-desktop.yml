@@ -1,0 +1,55 @@
+# Builds the ID Finder Windows app (desktop/) and publishes ID-Finder.exe
+# as the "desktop-latest" release, so there is always one download link.
+name: Build desktop app
+
+on:
+  push:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/build-desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-desktop
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install
+        run: npm ci
+
+      - name: Build ID-Finder.exe
+        run: npx electron-builder --win portable --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ID-Finder
+          path: desktop/dist/ID-Finder.exe
+
+      - name: Publish to the "desktop-latest" release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete desktop-latest --yes --cleanup-tag || true
+          gh release create desktop-latest dist/ID-Finder.exe \
+            --target "${{ github.sha }}" --prerelease \
+            --title "ID Finder – Windows app (latest)" \
+            --notes "Built automatically from ${{ github.ref_name }} @ ${{ github.sha }}. Download ID-Finder.exe and run it – no installation needed."

@@ -1,0 +1,1532 @@
+<!doctype html>
+<html lang="en" dir="ltr" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID Finder</title>
+<!-- One file with two screens: Enter F (default) and Settings (#settings).
+     Save this file with a .html extension and open it in a browser. -->
+<style>
+:root {
+  --bg: #eef2f9; --card: #ffffff; --text: #1b2236; --muted: #5d6778;
+  --border: #d9e0ec; --accent: #3b5bdb; --accent2: #7048e8; --accent-text: #ffffff;
+  --ok: #1d8a4e; --err: #c33a3a; --warn: #a76a00;
+  --shadow: 0 6px 24px rgba(40, 60, 120, .10);
+  --hero1: #3b5bdb; --hero2: #7048e8; --soft: #edf1ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171d; --card: #1d2129; --text: #e7eaf0; --muted: #9aa3b2;
+    --border: #333a46; --accent: #748ffc; --accent2: #9775fa; --accent-text: #ffffff;
+    --ok: #4cc283; --err: #ef6b6b; --warn: #e0a640;
+    --shadow: 0 6px 24px rgba(0, 0, 0, .35);
+    --hero1: #364fc7; --hero2: #5f3dc4; --soft: #232a3d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, "Segoe UI", Arial, sans-serif; line-height: 1.5; }
+main { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 1.5rem; margin: 0 0 16px; }
+h2 { font-size: 1.1rem; margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+  padding: 20px; margin-bottom: 18px; box-shadow: var(--shadow); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label { font-weight: 600; }
+input[type=text], input[type=number], select {
+  font: inherit; padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 10px;
+  background: var(--bg); color: var(--text); min-width: 0; transition: border-color .15s, box-shadow .15s; }
+input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+input.ltr { direction: ltr; text-align: left; font-family: ui-monospace, Consolas, monospace; }
+input[readonly] { opacity: .8; }
+button { font: inherit; padding: 9px 18px; border-radius: 10px; border: 0;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--accent-text);
+  cursor: pointer; font-weight: 700; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: transform .12s, box-shadow .12s, filter .12s; }
+button:hover { transform: translateY(-1px); filter: brightness(1.06); }
+button:active { transform: translateY(1px); box-shadow: none; }
+button.secondary { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); box-shadow: none; }
+button.danger { background: transparent; color: var(--err); border: 1.5px solid var(--err); font-weight: 600; box-shadow: none; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.muted { color: var(--muted); font-size: .9rem; }
+.badge { font-size: .75rem; padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor; font-weight: 600; }
+.badge.ok { color: var(--ok); } .badge.no { color: var(--muted); }
+.msg { margin-top: 10px; font-weight: 600; }
+.msg.ok { color: var(--ok); } .msg.err { color: var(--err); } .msg.warn { color: var(--warn); }
+.grow { flex: 1 1 220px; }
+.result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.stat { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.stat .k { font-size: .8rem; color: var(--muted); }
+.stat .v { font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; font-size: .85rem; direction: ltr; }
+th, td { border: 1px solid var(--border); padding: 4px 8px; white-space: nowrap; }
+th { background: var(--bg); }
+.hidden { display: none !important; }
+nav.top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+nav.top h1 { margin: 0; }
+a.link { color: var(--accent); font-weight: 600; text-decoration: none; }
+a.link:hover { text-decoration: underline; }
+.summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .9rem; }
+.summary .k { color: var(--muted); }
+.summary .v { direction: ltr; text-align: right; font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+
+a.pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 99px;
+  background: var(--soft); color: var(--accent); font-weight: 700; text-decoration: none; border: 1px solid var(--border); }
+a.pill:hover { filter: brightness(.97); }
+
+/* ===== F input screen ===== */
+.hero { background: linear-gradient(135deg, var(--hero1), var(--hero2)); color: #fff; border-radius: 20px;
+  padding: 22px 24px; margin-bottom: 18px; box-shadow: var(--shadow); display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; flex-wrap: wrap; }
+.hero h1 { margin: 0; font-size: 1.6rem; }
+.hero p { margin: 2px 0 0; opacity: .85; font-size: .95rem; }
+.hero a.pill { background: rgba(255,255,255,.18); color: #fff; border-color: rgba(255,255,255,.35); }
+.hero.narrow { max-width: 560px; margin-left: auto; margin-right: auto; }
+.f-card { max-width: 560px; margin: 0 auto 18px; padding: 26px; }
+.f-row { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.f-row .f-label { font-size: 1.4rem; font-weight: 800; color: var(--accent); align-self: center; }
+.f-row input { flex: 1 1 180px; font-size: 1.4rem; padding: 12px 16px; border-radius: 14px; }
+.f-row button { font-size: 1.1rem; padding: 12px 26px; border-radius: 14px; flex: 0 0 auto; }
+.answer { max-width: 560px; margin: 0 auto; text-align: center; padding: 26px 20px;
+  border-radius: 20px; background: var(--card); border: 2px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  box-shadow: var(--shadow); animation: pop .25s ease-out; }
+.answer .k { font-size: 1rem; font-weight: 700; color: var(--muted); direction: ltr; }
+.answer .v { font-size: 4rem; font-weight: 900; line-height: 1.1; margin: 6px 0 12px; direction: ltr;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.f-card .msg { text-align: center; }
+.formula-chip { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 10px 14px;
+  border-radius: 12px; background: var(--soft); border: 1px solid var(--border); }
+.formula-chip .k { font-size: .75rem; font-weight: 800; color: #fff; padding: 3px 10px; border-radius: 99px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.formula-chip .v { font-family: ui-monospace, Consolas, monospace; font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
+
+/* ===== XML picker ===== */
+.xml-tree { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); padding: 6px 0; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+.xrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 8px; }
+.xrow:hover { background: var(--soft); }
+.xtag { color: var(--accent2); font-weight: 700; }
+.xchip { cursor: pointer; padding: 1px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+  max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: border-color .12s, background .12s; }
+.xchip:hover { border-color: var(--accent); }
+.xchip.xattr { color: var(--warn); }
+.xchip.xtext { color: var(--text); }
+.xchip.sel { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
+.target-box { margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1.5px dashed var(--border); color: var(--muted); }
+.target-box.set { border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--soft); color: var(--text); }
+.target-box .k { font-size: .8rem; font-weight: 700; color: var(--muted); }
+.target-box .v { font-family: ui-monospace, Consolas, monospace; font-weight: 800; font-size: 1.05rem; color: var(--accent); overflow-wrap: anywhere; }
+.answer .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.answer .xml-note { margin-top: 12px; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.answer .xml-note.ok { color: var(--ok); font-weight: 700; }
+.answer .xml-note.err { color: var(--err); font-weight: 700; }
+
+/* ===== Collapsible sections ===== */
+h2.toggle { cursor: pointer; user-select: none; }
+h2.toggle .chev { margin-left: auto; color: var(--muted); font-size: 1rem; transition: transform .15s; }
+section.collapsed > *:not(h2) { display: none !important; }
+section.collapsed > h2 { margin-bottom: 0; }
+section.collapsed h2 .chev { transform: rotate(-90deg); }
+section.card:has(> h2.toggle:hover) { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+
+/* ===== Transmitter mode rules ===== */
+table.rules { width: 100%; font-size: .9rem; }
+table.rules th { text-align: left; }
+table.rules td { white-space: normal; vertical-align: middle; }
+table.rules td.loc { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
+table.rules td.loc.bad { color: var(--err); }
+table.rules td.empty { color: var(--muted); border: 0; padding: 6px 0; }
+table.rules input { width: 100%; min-width: 90px; }
+button.small { padding: 4px 10px; font-size: .85rem; }
+.pick-banner { margin-top: 12px; padding: 10px 14px; border-radius: 12px; display: flex; gap: 10px; align-items: center;
+  justify-content: space-between; flex-wrap: wrap; background: color-mix(in srgb, var(--warn) 14%, var(--card));
+  border: 1.5px solid color-mix(in srgb, var(--warn) 55%, var(--border)); }
+.xml-tree.picking { outline: 3px solid color-mix(in srgb, var(--warn) 55%, transparent); }
+.xchip.rule { box-shadow: inset 0 0 0 2px var(--warn); }
+
+/* ===== Transmitter mode switch (Enter F screen) ===== */
+.mode-title { font-size: .8rem; font-weight: 800; letter-spacing: .04em; color: var(--muted); margin-bottom: 8px; }
+.seg { display: flex; gap: 6px; padding: 5px; border-radius: 14px; background: var(--bg); border: 1.5px solid var(--border); }
+.seg label { flex: 1; position: relative; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border-radius: 10px;
+  font-weight: 800; color: var(--muted); transition: background .15s, color .15s, box-shadow .15s; }
+.seg span::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; }
+.seg input:checked + span { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
+.seg input:checked + span::before { background: #fff; border-color: #fff; box-shadow: inset 0 0 0 3px var(--accent); }
+.seg input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.mode-note { margin-top: 8px; font-size: .85rem; color: var(--muted); text-align: center; min-height: 1.2em; overflow-wrap: anywhere; }
+.mode-note.ok { color: var(--ok); font-weight: 700; } .mode-note.err { color: var(--err); font-weight: 700; }
+.divider { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+
+/* ===== Start / Stop ===== */
+h3.sub { font-size: 1rem; margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid var(--border); }
+.ss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 8px; }
+.ss-box { padding: 12px 14px; border-radius: 12px; border: 1.5px dashed var(--border); display: grid; gap: 6px; }
+.ss-box.set { border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--soft); }
+.ss-box .k { font-size: .8rem; font-weight: 700; color: var(--muted); }
+.ss-box .v { font-family: ui-monospace, Consolas, monospace; font-weight: 800; color: var(--accent); overflow-wrap: anywhere; }
+.ss-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; animation: pop .2s ease-out; }
+.ss-field { display: grid; gap: 4px; }
+.ss-field span { font-size: .8rem; font-weight: 800; color: var(--muted); }
+.ss-field input { font-size: 1.15rem; padding: 10px 12px; border-radius: 12px; width: 100%; }
+input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 18%, transparent) !important; }
+.set-btn { display: block; width: 100%; margin-top: 10px; padding: 11px 18px; font-size: 1.05rem; border-radius: 12px; }
+label.check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<div id="viewUser" class="hidden">
+  <header class="hero narrow">
+    <div>
+      <h1>Enter F</h1>
+      <p>Choose a transmitter mode</p>
+    </div>
+    <a class="pill" href="#settings">⚙ Settings</a>
+  </header>
+
+  <section id="notReady" class="card f-card hidden">
+    <div id="notReadyMsg" class="msg warn"></div>
+    <p style="text-align:center"><a class="pill" href="#settings">Go to Settings →</a></p>
+  </section>
+
+  <section id="main" class="card f-card hidden">
+    <div class="mode-title">TRANSMITTER MODE</div>
+    <div class="seg" role="radiogroup" aria-label="Transmitter mode">
+      <label><input type="radio" name="txMode" value="table"><span>Table</span></label>
+      <label><input type="radio" name="txMode" value="fixed"><span>Fixed</span></label>
+    </div>
+    <div id="ssFields" class="hidden">
+      <div class="ss-fields">
+        <label class="ss-field"><span>Start</span>
+          <input id="startIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+        <label class="ss-field"><span>Stop</span>
+          <input id="stopIn" class="ltr" type="number" inputmode="numeric" min="0" max="599" step="1" placeholder="0–599"></label>
+      </div>
+      <button id="setSS" class="set-btn">Set</button>
+    </div>
+    <div id="ssNote" class="mode-note"></div>
+    <div id="modeNote" class="mode-note"></div>
+    <div id="fixedPart" class="hidden">
+      <hr class="divider">
+      <div class="formula-chip"><span class="k">Formula</span><span class="v" id="sFormula"></span></div>
+      <div class="f-row">
+        <label class="f-label" for="fInput">F =</label>
+        <input id="fInput" class="ltr" type="number" step="any" placeholder="Enter a number">
+        <button id="run">Calculate</button>
+      </div>
+      <div id="runMsg" class="msg"></div>
+    </div>
+  </section>
+
+  <section id="result" class="answer hidden">
+    <div class="k">Index to xml</div>
+    <div class="v" id="rIndex"></div>
+    <div class="actions">
+      <button id="writeXml" class="hidden">🔄 Save to XML again</button>
+      <button id="downloadXml" class="hidden">⬇ Download XML</button>
+      <button id="copy" class="secondary">Copy</button>
+    </div>
+    <div id="xmlNote" class="xml-note"></div>
+  </section>
+</div>
+<div id="viewSettings" class="hidden">
+  <header class="hero">
+    <div>
+      <h1>Settings</h1>
+      <p>Formula, data file and XML – set them up once</p>
+    </div>
+    <a class="pill" href="#">← Back to Enter F</a>
+  </header>
+
+  <section class="card" id="secFormula">
+    <h2>1. Formula <span id="formulaBadge" class="badge no">Not saved</span></h2>
+    <div class="row">
+      <label for="formula">ID =</label>
+      <input id="formula" class="ltr grow" type="text" placeholder="e.g. 2*F + 3   or   round(F/0.5)">
+      <button id="saveFormula">Save formula</button>
+      <button id="unlockFormula" class="danger hidden">Change formula…</button>
+    </div>
+    <p class="muted">The variable is <b>F</b>. Allowed: + − * / ^ ( ) and functions such as round, floor, ceil, abs, sqrt, log, log10, exp, sin, cos, pow, min, max, PI.
+      Once saved, the formula is locked and stored in the browser.</p>
+    <div class="row">
+      <label for="testF">Test: F =</label>
+      <input id="testF" class="ltr" type="number" step="any" style="width:120px">
+      <span class="muted">→ ID =</span> <b id="testOut" class="ltr">—</b>
+    </div>
+    <div id="formulaMsg" class="msg"></div>
+  </section>
+
+  <section class="card" id="secData">
+    <h2>2. Data file (CSV or Excel) <span id="csvBadge" class="badge no">Not loaded</span></h2>
+    <div class="row">
+      <input id="csvFile" type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      <button id="clearCsv" class="danger hidden">Replace file…</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label for="idCol">ID column:</label>
+      <select id="idCol" disabled></select>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label for="headerMode">Header row:</label>
+      <select id="headerMode">
+        <option value="auto">Detect automatically</option>
+        <option value="yes">First row is headers</option>
+        <option value="no">No header row</option>
+      </select>
+    </div>
+    <p id="csvInfo" class="muted"></p>
+    <div class="table-wrap"><table id="preview"></table></div>
+    <div id="csvMsg" class="msg"></div>
+  </section>
+
+  <section class="card" id="secXml">
+    <h2>3. XML file <span id="xmlBadge" class="badge no">Not loaded</span></h2>
+    <p class="muted">The <b>Index to xml</b> result will be written directly into this XML file. Choose the file, then <b>click the exact place</b>
+      in the tree below where the number should go – an element's text or one of its attributes.</p>
+    <div class="row">
+      <button id="pickXml">📂 Choose XML file…</button>
+      <input id="xmlFile" type="file" accept=".xml,text/xml,application/xml" class="hidden">
+      <button id="clearXml" class="danger hidden">Replace XML…</button>
+    </div>
+    <p id="xmlMode" class="muted"></p>
+    <div id="xmlPicker" class="hidden">
+      <div class="target-box" id="targetBox">No location selected yet – click a value in the tree.</div>
+      <div id="pickBanner" class="pick-banner hidden">
+        <span id="pickBannerText">Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.</span>
+        <button id="cancelPick" class="secondary">Cancel</button>
+      </div>
+      <div class="row" style="margin:10px 0">
+        <input id="xmlFilter" type="text" class="grow" placeholder="Filter: type a tag, attribute or value to find it">
+      </div>
+      <div id="xmlTree" class="xml-tree"></div>
+      <p id="xmlInfo" class="muted"></p>
+    </div>
+    <div id="xmlMsg" class="msg"></div>
+  </section>
+
+  <section class="card" id="secMode">
+    <h2>4. Transmitter mode <span id="modeBadge" class="badge no">No parameters</span></h2>
+    <p class="muted">On the Enter F screen the user chooses <b>Table</b> or <b>Fixed</b>. Here you set which values in the XML file change,
+      and what each one becomes in each mode.</p>
+    <div class="table-wrap">
+      <table id="rulesTable" class="rules"></table>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="addRule">＋ Add parameter from the XML</button>
+    </div>
+    <div id="modeMsg" class="msg"></div>
+
+    <h3 class="sub">Table: Start / Stop</h3>
+    <p class="muted">When <b>Table</b> is selected, the user also types <b>Start</b> and <b>Stop</b> (whole numbers from 0 to 599).
+      Choose where each one is written in the XML.</p>
+    <div class="ss-grid">
+      <div class="ss-box" id="startBox">
+        <div class="k">Start → XML location</div>
+        <div class="v" id="startPath">Not set</div>
+        <div class="muted" id="startCur"></div>
+        <div class="row"><button id="pickStart" class="small">Choose location</button><button id="clearStart" class="danger small hidden">Clear</button></div>
+      </div>
+      <div class="ss-box" id="stopBox">
+        <div class="k">Stop → XML location</div>
+        <div class="v" id="stopPath">Not set</div>
+        <div class="muted" id="stopCur"></div>
+        <div class="row"><button id="pickStop" class="small">Choose location</button><button id="clearStop" class="danger small hidden">Clear</button></div>
+      </div>
+    </div>
+    <div id="ssMsg" class="msg"></div>
+  </section>
+
+  <section class="card" id="secProgram">
+    <h2>5. Program to restart <span id="progBadge" class="badge no">Not set</span></h2>
+    <div id="progBrowser" class="muted hidden">This option works only in the <b>ID Finder desktop app</b> (ID-Finder.exe), not in a web browser.</div>
+    <div id="progDesktop" class="hidden">
+      <p class="muted">The program that reads the XML. After every save to the XML (Set, mode change, Calculate) it is
+        <b>closed and started again</b>, so it loads the new values.</p>
+      <div class="row">
+        <label for="progPath">Program:</label>
+        <input id="progPath" type="text" class="ltr grow" placeholder="C:\Program Files\...\Program.exe">
+        <button id="browseProg" class="secondary">Browse…</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label for="progArgs">Arguments (optional):</label>
+        <input id="progArgs" type="text" class="ltr grow" placeholder="leave empty if not needed">
+      </div>
+      <label class="check" style="margin-top:12px"><input id="progAuto" type="checkbox"> Restart automatically after every save to the XML</label>
+      <div class="row" style="margin-top:12px">
+        <button id="testProg">↻ Restart now (test)</button>
+      </div>
+      <p class="muted">Note: every running copy of this program is closed (forced), then one copy is started.</p>
+    </div>
+    <div id="progMsg" class="msg"></div>
+  </section>
+
+  <section class="card" id="secStatus">
+    <h2>Status</h2>
+    <div id="readyMsg" class="msg"></div>
+    <p class="muted">Once everything is saved, users only need the <a class="link" href="#">Enter F</a> screen.</p>
+  </section>
+</div>
+</main>
+
+<script>
+/* Shared logic for the settings screen and the F-input screen. */
+(function (global) {
+  "use strict";
+  const KEYS = {
+    formula: "idFinder.formula",
+    data: "idFinder.data2",        // JSON: { name, raw: [{ n, c: [...] }] }
+    legacyCsv: "idFinder.csv",
+    legacyName: "idFinder.csvName",
+    idCol: "idFinder.idCol",
+    headerMode: "idFinder.headerMode", // "auto" | "yes" | "no"
+    lastF: "idFinder.lastF",
+    xml: "idFinder.xml",              // JSON: { name, text }
+    xmlTarget: "idFinder.xmlTarget",  // JSON: { path: [childIndex...], tags: [...], attr: name|null }
+    modeRules: "idFinder.modeRules",  // JSON: [{ target, table: "value", fixed: "value" }]
+    txMode: "idFinder.txMode",        // "table" | "fixed"
+    startTarget: "idFinder.startTarget", // XML location for Table → Start
+    stopTarget: "idFinder.stopTarget",   // XML location for Table → Stop
+    startVal: "idFinder.startVal", stopVal: "idFinder.stopVal",
+    collapsed: "idFinder.collapsed",  // JSON: { sectionId: true }
+    program: "idFinder.program"       // JSON: { path, args, auto } – desktop app only
+  };
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+
+  const $ = (id) => document.getElementById(id);
+  function setMsg(el, text, kind) { el.textContent = text || ""; el.className = "msg " + (kind || ""); }
+
+  /* ---------- Formula ---------- */
+  const MATH_NAMES = ["round","floor","ceil","abs","sqrt","log","log10","log2","exp","sin","cos","tan",
+    "asin","acos","atan","atan2","pow","min","max","sign","trunc","PI","E"];
+
+  function compileFormula(src) {
+    const s = String(src || "").trim();
+    if (!s) throw new Error("The formula is empty");
+    if (!/^[0-9A-Za-z_+\-*/^%().,\s]*$/.test(s)) throw new Error("The formula contains invalid characters");
+    const words = s.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
+    for (const w of words) {
+      if (w !== "F" && !MATH_NAMES.includes(w)) throw new Error("Unknown name in formula: " + w);
+    }
+    if (!/\bF\b/.test(s)) throw new Error("The formula must contain the variable F");
+    const js = s.replace(/\^/g, "**");
+    const fn = new Function("F", "M", "const {" + MATH_NAMES.join(",") + "} = M; return (" + js + ");");
+    const M = Object.assign({}, Math, { PI: Math.PI, E: Math.E });
+    const f = (F) => fn(F, M);
+    if (typeof f(1) !== "number") throw new Error("The formula does not return a number");
+    return f;
+  }
+
+  /* ---------- Numbers ---------- */
+  const toNum = (s) => {
+    if (s == null) return NaN;
+    const t = String(s).trim().replace(/,(?=\d{3}\b)/g, "");
+    return t === "" ? NaN : Number(t);
+  };
+  const fmt = (x) => Number.isInteger(x) ? String(x) : String(+x.toPrecision(10));
+
+  /* ---------- Column letters (A, B, ..., Z, AA, ...) ---------- */
+  function colLetter(i) { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function colIndex(letters) { let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; }
+
+  /* ---------- CSV text -> raw rows [{ n: lineNumber, c: [...] }] ---------- */
+  function detectDelimiter(text) {
+    const first = text.split(/\r?\n/).find(l => l.trim()) || "";
+    let best = ",", n = -1;
+    for (const d of [",", ";", "\t", "|"]) { const c = first.split(d).length; if (c > n) { n = c; best = d; } }
+    return best;
+  }
+
+  function csvToRaw(text) {
+    text = String(text).replace(/^﻿/, "");
+    const d = detectDelimiter(text);
+    const raw = []; let row = []; let field = ""; let q = false; let line = 1; let rowStart = 1;
+    const push = () => {
+      row.push(field); field = "";
+      if (row.some(x => x.trim() !== "")) raw.push({ n: rowStart, c: row.map(x => x.trim()) });
+      row = [];
+    };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        else { if (c === "\n") line++; field += c; }
+      } else if (c === '"') q = true;
+      else if (c === d) { row.push(field); field = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        push(); line++; rowStart = line;
+      } else field += c;
+    }
+    push();
+    return raw;
+  }
+
+  /* ---------- XLSX (zip) -> raw rows, using the browser's built-in decompression ---------- */
+  async function unzip(buf) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let eocd = -1;
+    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("The Excel file is damaged");
+    const count = dv.getUint16(eocd + 10, true);
+    let p = dv.getUint32(eocd + 16, true);
+    const files = {};
+    const dec = new TextDecoder("utf-8");
+    for (let k = 0; k < count; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      const off = dv.getUint32(p + 42, true);
+      const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+      files[name] = { method, csize, off };
+      p += 46 + nlen + elen + clen;
+    }
+    return async function read(name) {
+      const f = files[name]; if (!f) return null;
+      const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true);
+      const data = u8.subarray(start, start + f.csize);
+      if (f.method === 0) return dec.decode(data);
+      if (f.method !== 8) throw new Error("Unsupported compression method");
+      if (typeof DecompressionStream === "undefined") throw new Error("This browser is too old to read Excel files – save the file as CSV or update the browser");
+      const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return await new Response(ds).text();
+    };
+  }
+
+  const byTag = (node, tag) => Array.from(node.getElementsByTagNameNS("*", tag));
+  const xml = (s) => new DOMParser().parseFromString(s, "application/xml");
+
+  async function xlsxToRaw(buf) {
+    const read = await unzip(buf);
+    let sheetPath = "xl/worksheets/sheet1.xml";
+    const wb = await read("xl/workbook.xml"), rels = await read("xl/_rels/workbook.xml.rels");
+    if (wb && rels) {
+      const sheet = byTag(xml(wb), "sheet")[0];
+      const rid = sheet && (sheet.getAttribute("r:id") || sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
+      const rel = byTag(xml(rels), "Relationship").find(r => r.getAttribute("Id") === rid);
+      if (rel) {
+        let t = rel.getAttribute("Target");
+        sheetPath = t.startsWith("/") ? t.slice(1) : "xl/" + t.replace(/^\.\//, "");
+      }
+    }
+    const sheetXml = await read(sheetPath);
+    if (!sheetXml) throw new Error("No worksheet found in the Excel file");
+    const ssXml = await read("xl/sharedStrings.xml");
+    const shared = ssXml ? byTag(xml(ssXml), "si").map(si => byTag(si, "t").map(t => t.textContent).join("")) : [];
+
+    const raw = [];
+    byTag(xml(sheetXml), "row").forEach((rowEl, ri) => {
+      const n = parseInt(rowEl.getAttribute("r"), 10) || (ri + 1);
+      const cells = [];
+      byTag(rowEl, "c").forEach((c, ci) => {
+        const ref = c.getAttribute("r") || "";
+        const m = ref.match(/^([A-Z]+)/);
+        const idx = m ? colIndex(m[1]) : ci;
+        const type = c.getAttribute("t");
+        const v = byTag(c, "v")[0];
+        let val = "";
+        if (type === "s") val = v ? (shared[parseInt(v.textContent, 10)] ?? "") : "";
+        else if (type === "inlineStr") val = byTag(c, "t").map(t => t.textContent).join("");
+        else if (type === "b") val = v ? (v.textContent === "1" ? "TRUE" : "FALSE") : "";
+        else if (v) {
+          val = v.textContent;
+          if (!type || type === "n") { const x = Number(val); if (isFinite(x)) val = String(+x.toPrecision(15)); }
+        }
+        cells[idx] = String(val).trim();
+      });
+      for (let i = 0; i < cells.length; i++) if (cells[i] === undefined) cells[i] = "";
+      if (cells.some(x => x !== "")) raw.push({ n, c: cells });
+    });
+    return raw;
+  }
+
+  /* ---------- Any file -> raw rows ---------- */
+  async function fileToRaw(file) {
+    const buf = await file.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    if (u8[0] === 0x50 && u8[1] === 0x4B) return xlsxToRaw(buf);                    // xlsx (zip)
+    if (u8[0] === 0xD0 && u8[1] === 0xCF) throw new Error("This is an old Excel file (.xls). Open it in Excel and save it as .xlsx or .csv.");
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(u8); }
+    catch (e) { text = new TextDecoder("windows-1255").decode(u8); }                // Hebrew Excel CSV
+    return csvToRaw(text);
+  }
+
+  /* ---------- raw rows -> table ---------- */
+  function looksLikeHeader(raw) {
+    if (raw.length < 2) return false;
+    // Header = the first row has text over a column whose other values are mostly numbers.
+    const rest = raw.slice(1, 51);
+    return raw[0].c.some((x, i) => {
+      if (x === "" || isFinite(toNum(x))) return false;
+      const vals = rest.map(r => r.c[i]).filter(v => v !== undefined && v !== "");
+      return vals.length > 0 && vals.filter(v => isFinite(toNum(v))).length >= vals.length / 2;
+    });
+  }
+
+  function buildTable(raw, headerMode) {
+    if (!raw || !raw.length) throw new Error("The file is empty");
+    const hasHeader = headerMode === "yes" ? true : headerMode === "no" ? false : looksLikeHeader(raw);
+    const width = Math.max(...raw.map(r => r.c.length));
+    const head = hasHeader ? raw[0] : null;
+    const rows = (hasHeader ? raw.slice(1) : raw).map(r => {
+      const c = r.c.slice(); while (c.length < width) c.push(""); return { n: r.n, c };
+    });
+    const headers = [];
+    for (let i = 0; i < width; i++) {
+      const t = head && head.c[i] ? head.c[i] : "";
+      headers.push(t ? colLetter(i) + " – " + t : colLetter(i));
+    }
+    return { headers, rows, hasHeader, headerRow: head ? head.n : null };
+  }
+
+  function guessIdCol(table) {
+    const i = table.headers.findIndex(h => /–\s*id$/i.test(h.trim()));
+    if (i >= 0) return i;
+    const j = table.headers.findIndex(h => /–.*id/i.test(h));
+    if (j >= 0) return j;
+    // first column that has numbers
+    const k = table.headers.findIndex((h, ci) => table.rows.some(r => isFinite(toNum(r.c[ci]))));
+    return k >= 0 ? k : 0;
+  }
+
+  /* ---------- Saved data ---------- */
+  function loadSavedRaw() {
+    const s = store.get(KEYS.data);
+    if (s) { try { const o = JSON.parse(s); if (o && Array.isArray(o.raw)) return o; } catch (e) {} }
+    const legacy = store.get(KEYS.legacyCsv);             // from the first version
+    if (legacy && !/^PK/.test(legacy)) return { name: store.get(KEYS.legacyName), raw: csvToRaw(legacy) };
+    return null;
+  }
+  function saveRaw(name, raw) {
+    store.del(KEYS.legacyCsv); store.del(KEYS.legacyName);
+    return store.set(KEYS.data, JSON.stringify({ name, raw }));
+  }
+  function clearData() { [KEYS.data, KEYS.legacyCsv, KEYS.legacyName, KEYS.idCol].forEach(store.del); }
+
+  function loadConfig() {
+    const out = { formulaSrc: store.get(KEYS.formula), formula: null, table: null, fileName: null,
+                  idCol: null, headerMode: store.get(KEYS.headerMode) || "auto", errors: [] };
+    if (out.formulaSrc !== null) {
+      try { out.formula = compileFormula(out.formulaSrc); }
+      catch (e) { out.errors.push("The saved formula is invalid: " + e.message); }
+    }
+    const saved = loadSavedRaw();
+    if (saved) {
+      out.fileName = saved.name;
+      try { out.table = buildTable(saved.raw, out.headerMode); }
+      catch (e) { out.errors.push("The saved file is invalid: " + e.message); }
+    }
+    if (out.table) {
+      let idc = parseInt(store.get(KEYS.idCol), 10);
+      if (!(idc >= 0 && idc < out.table.headers.length)) idc = guessIdCol(out.table);
+      out.idCol = idc;
+    }
+    return out;
+  }
+
+  /* ---------- Lookup ---------- */
+  function findRow(table, idCol, id) {
+    const tol = 1e-9 * Math.max(1, Math.abs(id));
+    let idx = table.rows.findIndex(r => Math.abs(toNum(r.c[idCol]) - id) <= tol);
+    if (idx < 0) idx = table.rows.findIndex(r => (r.c[idCol] || "") === fmt(id));
+    if (idx >= 0) return { row: table.rows[idx] };
+    let best = null, bd = Infinity;
+    table.rows.forEach(r => { const d = Math.abs(toNum(r.c[idCol]) - id); if (d < bd) { bd = d; best = r; } });
+    return { row: null, closest: best ? best.c[idCol] : null };
+  }
+
+  /* The row whose number is one less (as in Excel / the file). */
+  function previousRow(table, row) {
+    const n = row.n - 1;
+    return table.rows.find(r => r.n === n) || null;
+  }
+
+  function renderRow(tableEl, table, row) {
+    tableEl.innerHTML = "";
+    const trh = document.createElement("tr"), trd = document.createElement("tr");
+    const th0 = document.createElement("th"); th0.textContent = "Row"; trh.appendChild(th0);
+    const td0 = document.createElement("td"); td0.textContent = row.n; trd.appendChild(td0);
+    table.headers.forEach((h, i) => {
+      const th = document.createElement("th"); th.textContent = h; trh.appendChild(th);
+      const td = document.createElement("td"); td.textContent = row.c[i] ?? ""; trd.appendChild(td);
+    });
+    tableEl.appendChild(trh); tableEl.appendChild(trd);
+  }
+
+  /* ---------- XML template ---------- */
+  async function readXmlFile(file) {
+    const u8 = new Uint8Array(await file.arrayBuffer());
+    let enc = "utf-8";
+    if (u8[0] === 0xFF && u8[1] === 0xFE) enc = "utf-16le";
+    else if (u8[0] === 0xFE && u8[1] === 0xFF) enc = "utf-16be";
+    else {
+      const head = new TextDecoder("latin1").decode(u8.subarray(0, 200));
+      const m = head.match(/<\?xml[^>]*encoding=["']([^"']+)["']/i);
+      if (m) enc = m[1].toLowerCase();
+    }
+    let text;
+    try { text = new TextDecoder(enc).decode(u8); } catch (e) { text = new TextDecoder("utf-8").decode(u8); }
+    text = text.replace(/^﻿/, "");
+    parseXml(text); // validate
+    return text;
+  }
+
+  function parseXml(text) {
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    const err = doc.getElementsByTagName("parsererror")[0];
+    if (err) throw new Error("The XML file is not valid: " + err.textContent.split("\n")[0].slice(0, 160));
+    return doc;
+  }
+
+  const elemChildren = (el) => Array.from(el.children);
+
+  /* Path of an element = indices among element children, starting at the root element. */
+  function pathOf(el) {
+    const path = [], tags = [], parts = [];
+    const label = (e) => {
+      const p = e.parentNode;
+      if (!p || p.nodeType !== 1) return e.nodeName;
+      const same = elemChildren(p).filter(c => c.nodeName === e.nodeName);
+      return same.length > 1 ? e.nodeName + "[" + (same.indexOf(e) + 1) + "]" : e.nodeName;
+    };
+    while (el && el.parentNode && el.parentNode.nodeType === 1) {
+      path.unshift(elemChildren(el.parentNode).indexOf(el)); tags.unshift(el.nodeName); parts.unshift(label(el));
+      el = el.parentNode;
+    }
+    tags.unshift(el.nodeName); parts.unshift(el.nodeName);
+    return { path, tags, label: "/" + parts.join("/") };
+  }
+
+  function resolveTarget(doc, target) {
+    let el = doc.documentElement;
+    if (!el || el.nodeName !== target.tags[0]) return null;
+    for (let i = 0; i < target.path.length; i++) {
+      el = elemChildren(el)[target.path[i]];
+      if (!el || el.nodeName !== target.tags[i + 1]) return null;
+    }
+    if (target.attr && !el.hasAttribute(target.attr)) return null;
+    return el;
+  }
+
+  function describeTarget(target) {
+    // e.g. /Config/Channels/Channel[3]/@index   (position shown when needed is approximate; full index path kept internally)
+    const base = target.label || "/" + target.tags.join("/");
+    return base + (target.attr ? "/@" + target.attr : "");
+  }
+
+  function currentValue(el, target) {
+    return target.attr ? el.getAttribute(target.attr) : el.textContent;
+  }
+
+  /* Apply a list of edits [{ target, value }] to the XML text and return the new text (keeps the XML declaration). */
+  function applyEditsToXml(text, edits) {
+    const doc = parseXml(text);
+    for (const ed of edits) {
+      const el = resolveTarget(doc, ed.target);
+      if (!el) throw new Error("The XML location " + describeTarget(ed.target) + " no longer exists – choose it again in Settings.");
+      if (ed.target.attr) el.setAttribute(ed.target.attr, ed.value);
+      else el.textContent = ed.value;
+    }
+    let out = new XMLSerializer().serializeToString(doc).replace(/^<\?xml[^>]*\?>\s*/, "");
+    const decl = text.match(/^\s*<\?xml[^>]*\?>\s*/);   // keep the original declaration and line break
+    if (decl) out = decl[0].replace(/^\s+/, "").replace(/encoding=["'][^"']*["']/i, 'encoding="UTF-8"') + out;
+    return out;
+  }
+  function applyToXml(text, target, value) { return applyEditsToXml(text, [{ target, value }]); }
+
+  function loadXmlConfig() {
+    let xml = null, target = null, rules = [];
+    try { xml = JSON.parse(store.get(KEYS.xml) || "null"); } catch (e) {}
+    try { target = JSON.parse(store.get(KEYS.xmlTarget) || "null"); } catch (e) {}
+    try { rules = JSON.parse(store.get(KEYS.modeRules) || "[]") || []; } catch (e) {}
+    let start = null, stop = null;
+    try { start = JSON.parse(store.get(KEYS.startTarget) || "null"); } catch (e) {}
+    try { stop = JSON.parse(store.get(KEYS.stopTarget) || "null"); } catch (e) {}
+    return { xml, target, rules, start, stop };
+  }
+
+  /* Start / Stop: whole numbers from 0 to 599. Returns an error text, or "" when valid. */
+  const RANGE_MIN = 0, RANGE_MAX = 599;
+  function rangeError(name, v) {
+    const t = String(v ?? "").trim();
+    if (t === "") return name + " is empty.";
+    if (!/^\d+$/.test(t)) return name + " must be a whole number from " + RANGE_MIN + " to " + RANGE_MAX + ".";
+    const n = Number(t);
+    if (n < RANGE_MIN || n > RANGE_MAX) return name + " must be between " + RANGE_MIN + " and " + RANGE_MAX + ".";
+    return "";
+  }
+
+  /* XML edits for a Transmitter mode ("table" | "fixed"). */
+  function modeEdits(rules, mode) {
+    if (mode !== "table" && mode !== "fixed") return [];
+    return (rules || []).map(r => ({ target: r.target, value: r[mode] ?? "" }));
+  }
+
+  /* ---------- Direct file access (Chrome / Edge): remember the chosen XML file ---------- */
+  /* In the desktop app (Electron) window.desktop gives direct file access and program restart. */
+  const desktop = global.desktop || null;
+  const isDesktop = !!desktop;
+  const canPickFile = isDesktop || typeof window.showOpenFilePicker === "function";
+
+  /* A "handle" is either a browser FileSystemFileHandle or, in the desktop app, { kind: "desktop", path, name }. */
+  const isDesktopHandle = (h) => !!(h && h.kind === "desktop");
+  async function fileFromHandle(handle) {
+    if (isDesktopHandle(handle)) return new File([await desktop.readFile(handle.path)], handle.name);
+    return handle.getFile();
+  }
+
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("idFinder", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("kv");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbGet(k) {
+    try {
+      const db = await idb();
+      return await new Promise((res, rej) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    } catch (e) { return undefined; }
+  }
+  async function idbSet(k, v) {
+    const db = await idb();
+    return new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); v === undefined ? t.objectStore("kv").delete(k) : t.objectStore("kv").put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+  }
+
+  async function pickXmlHandle() {
+    if (isDesktop) {
+      const r = await desktop.pickXml();
+      if (!r) { const e = new Error("cancelled"); e.name = "AbortError"; throw e; }
+      return { kind: "desktop", path: r.path, name: r.name };
+    }
+    const [h] = await window.showOpenFilePicker({ multiple: false,
+      types: [{ description: "XML file", accept: { "application/xml": [".xml"], "text/xml": [".xml"] } }] });
+    return h;
+  }
+
+  async function ensureWritePermission(handle) {
+    if (isDesktopHandle(handle)) return true;
+    const opts = { mode: "readwrite" };
+    if (handle.queryPermission && (await handle.queryPermission(opts)) === "granted") return true;
+    if (handle.requestPermission && (await handle.requestPermission(opts)) === "granted") return true;
+    return false;
+  }
+
+  /* Read the real file now, change only the chosen place, save it back to the same file.
+     If another program has the file open/locked, retry for a few seconds before giving up. */
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const LOCK_RETRIES = 6, LOCK_WAIT_MS = 700;
+
+  function lockedError(handle, e) {
+    const err = new Error(handle.name + " is open in another program and could not be saved (" + (e && (e.name || e.message)) +
+      "). Close the file there (or wait a moment) and press \"Save to XML again\".");
+    err.locked = true;
+    return err;
+  }
+
+  /* edits: [{ target, value }] – all written in one save. */
+  async function writeIntoXmlFile(handle, edits, onRetry) {
+    if (!(await ensureWritePermission(handle))) throw new Error("Permission to edit " + handle.name + " was not given.");
+    let lastErr = null;
+    for (let attempt = 1; attempt <= LOCK_RETRIES; attempt++) {
+      let w = null;
+      try {
+        const text = await readXmlFile(await fileFromHandle(handle));
+        const out = applyEditsToXml(text, edits);              // XML errors are thrown right away (no retry)
+        try {
+          if (isDesktopHandle(handle)) {
+            const r = await desktop.writeFile(handle.path, out);
+            if (!r || !r.ok) { const e = new Error((r && r.message) || "write failed"); e.name = "NoModificationAllowedError"; throw e; }
+          } else {
+            w = await handle.createWritable();
+            await w.write(out); await w.close(); w = null;
+          }
+        } catch (e) { lastErr = e; throw e; }
+        store.set(KEYS.xml, JSON.stringify({ name: handle.name, text: out }));
+        return out;
+      } catch (e) {
+        if (w) { try { await w.abort(); } catch (x) {} }
+        const fileProblem = e === lastErr || ["NotReadableError", "NoModificationAllowedError", "InvalidStateError", "NotAllowedError", "AbortError"].includes(e.name);
+        if (!fileProblem) throw e;
+        lastErr = e;
+        if (attempt < LOCK_RETRIES) { if (onRetry) onRetry(attempt, LOCK_RETRIES); await sleep(LOCK_WAIT_MS); }
+      }
+    }
+    throw lockedError(handle, lastErr);
+  }
+
+  /* ---------- External program restart (desktop app only) ---------- */
+  function loadProgram() {
+    try { return JSON.parse(store.get(KEYS.program) || "null") || { path: "", args: "", auto: true }; }
+    catch (e) { return { path: "", args: "", auto: true }; }
+  }
+  function saveProgram(p) { store.set(KEYS.program, JSON.stringify(p)); }
+  /* Called after every successful save to the XML. Returns a short status text ("" when nothing to do). */
+  async function restartAfterSave() {
+    if (!isDesktop) return "";
+    const p = loadProgram();
+    if (!p.auto || !p.path) return "";
+    try {
+      const r = await desktop.restartProgram(p.path, p.args || "");
+      return r && r.ok ? "↻ " + r.name + " restarted" : "⚠ Could not restart the program: " + ((r && r.message) || "unknown error");
+    } catch (e) { return "⚠ Could not restart the program: " + e.message; }
+  }
+
+  global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
+                      fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
+                      loadConfig, findRow, previousRow, renderRow,
+                      readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, rangeError, RANGE_MIN, RANGE_MAX, loadXmlConfig,
+                      canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile,
+                      desktop, isDesktop, fileFromHandle, loadProgram, saveProgram, restartAfterSave };
+})(window);
+</script>
+<script>
+(function () {
+  "use strict";
+  var isSettings = location.hash === "#settings";
+  document.getElementById(isSettings ? "viewSettings" : "viewUser").classList.remove("hidden");
+  // Switching screens reloads the page so each screen reads the latest saved data.
+  window.addEventListener("hashchange", function () { location.reload(); });
+  if (isSettings) {
+    /* ===== Settings screen ===== */
+(function () {
+  "use strict";
+  const { canPickFile, idbSet, pickXmlHandle, ensureWritePermission, KEYS, store, $, setMsg, compileFormula, fmt, fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
+          readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, loadXmlConfig } = IdFinder;
+  let rules = [], pickFor = null, startT = null, stopT = null;   // pickFor: null | "rule" | "start" | "stop"
+  let compiled = null, table = null, raw = null, fileName = null;
+  let xml = null, xmlTarget = null;
+
+  function updateReady() {
+    const ok = compiled && table;
+    const xmlNote = !xml ? " (No XML loaded – the result will only be shown, not written to XML.)"
+      : !xmlTarget ? " (XML loaded, but no location selected yet.)" : "";
+    setMsg($("readyMsg"), ok ? "All set. You can go to the Enter F screen." + xmlNote
+      : "Missing: " + [!compiled && "formula", !table && "data file"].filter(Boolean).join(" and "), ok ? (xmlNote ? "warn" : "ok") : "warn");
+  }
+
+  /* ---------- Formula ---------- */
+  function showFormulaState() {
+    const locked = store.get(KEYS.formula) !== null;
+    $("formula").readOnly = locked;
+    $("saveFormula").classList.toggle("hidden", locked);
+    $("unlockFormula").classList.toggle("hidden", !locked);
+    $("formulaBadge").textContent = locked ? "Saved & locked" : "Not saved";
+    $("formulaBadge").className = "badge " + (locked ? "ok" : "no");
+    updateReady();
+  }
+
+  function updateTest() {
+    const F = Number($("testF").value);
+    let f = compiled;
+    if (!f) { try { f = compileFormula($("formula").value); } catch (e) { f = null; } }
+    if (!f || $("testF").value === "" || !isFinite(F)) { $("testOut").textContent = "—"; return; }
+    try { const v = f(F); $("testOut").textContent = isFinite(v) ? fmt(v) : String(v); }
+    catch (e) { $("testOut").textContent = "Error"; }
+  }
+  $("testF").addEventListener("input", updateTest);
+  $("formula").addEventListener("input", updateTest);
+
+  $("saveFormula").addEventListener("click", () => {
+    const src = $("formula").value.trim();
+    try {
+      compiled = compileFormula(src);
+      if (!store.set(KEYS.formula, src)) throw new Error("Could not save in the browser");
+      $("formula").value = src;
+      setMsg($("formulaMsg"), "Formula saved.", "ok");
+    } catch (e) { compiled = null; setMsg($("formulaMsg"), e.message, "err"); }
+    showFormulaState(); updateTest();
+  });
+
+  $("unlockFormula").addEventListener("click", () => {
+    if (!confirm("Change the saved formula? The current formula will be deleted.")) return;
+    store.del(KEYS.formula); compiled = null;
+    setMsg($("formulaMsg"), "", "");
+    showFormulaState(); $("formula").focus();
+  });
+
+  /* ---------- Data file ---------- */
+  function showTable(fromStorage) {
+    table = buildTable(raw, $("headerMode").value);
+    const sel = $("idCol");
+    sel.innerHTML = "";
+    table.headers.forEach((h, i) => {
+      const o = document.createElement("option"); o.value = i; o.textContent = h; sel.appendChild(o);
+    });
+    let idc = parseInt(store.get(KEYS.idCol), 10);
+    if (!(idc >= 0 && idc < table.headers.length)) idc = guessIdCol(table);
+    sel.value = String(idc); store.set(KEYS.idCol, String(idc));
+    sel.disabled = false;
+    $("csvBadge").textContent = "Saved"; $("csvBadge").className = "badge ok";
+    $("csvFile").classList.add("hidden"); $("clearCsv").classList.remove("hidden");
+    $("csvInfo").textContent = (fileName ? "File: " + fileName + " · " : "") +
+      table.rows.length + " data rows · " + table.headers.length + " columns" +
+      (table.hasHeader ? " · header row: " + table.headerRow : " · no header row") +
+      " · preview:";
+    // preview of the first rows, with the row numbers from the file
+    const pv = $("preview"); pv.innerHTML = "";
+    const tr = document.createElement("tr");
+    ["Row"].concat(table.headers).forEach(h => { const th = document.createElement("th"); th.textContent = h; tr.appendChild(th); });
+    pv.appendChild(tr);
+    table.rows.slice(0, 5).forEach(r => {
+      const t = document.createElement("tr");
+      [r.n].concat(r.c).forEach(v => { const td = document.createElement("td"); td.textContent = v; t.appendChild(td); });
+      pv.appendChild(t);
+    });
+    if (!fromStorage) setMsg($("csvMsg"), "File loaded and saved. It will load automatically next time.", "ok");
+    updateReady();
+  }
+
+  $("csvFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    setMsg($("csvMsg"), "Loading…", "");
+    try {
+      const r = await fileToRaw(file);
+      if (!r.length) throw new Error("No data found in the file");
+      store.del(KEYS.idCol);
+      if (!saveRaw(file.name, r)) throw new Error("The file is too large to save in the browser (about 5MB max).");
+      raw = r; fileName = file.name;
+      showTable(false);
+    } catch (e) {
+      table = null; raw = null; $("csvFile").value = "";
+      setMsg($("csvMsg"), e.message, "err"); updateReady();
+    }
+  });
+
+  $("idCol").addEventListener("change", () => store.set(KEYS.idCol, $("idCol").value));
+  $("headerMode").addEventListener("change", () => {
+    store.set(KEYS.headerMode, $("headerMode").value);
+    if (raw) { const keep = $("idCol").value; showTable(true); $("idCol").value = keep; store.set(KEYS.idCol, keep); }
+  });
+
+  $("clearCsv").addEventListener("click", () => {
+    if (!confirm("Replace the saved file?")) return;
+    clearData();
+    table = null; raw = null; fileName = null;
+    $("idCol").innerHTML = ""; $("idCol").disabled = true;
+    $("csvFile").value = ""; $("csvFile").classList.remove("hidden");
+    $("clearCsv").classList.add("hidden"); $("preview").innerHTML = "";
+    $("csvBadge").textContent = "Not loaded"; $("csvBadge").className = "badge no";
+    $("csvInfo").textContent = ""; setMsg($("csvMsg"), "", "");
+    updateReady();
+  });
+
+  /* ---------- XML ---------- */
+  const MAX_NODES = 4000;
+  function chip(text, cls, target, title) {
+    const b = document.createElement("span");
+    b.className = "xchip " + cls; b.textContent = text; if (title) b.title = title;
+    b.addEventListener("click", () => pickFor === "rule" ? addRule(target)
+      : pickFor === "start" || pickFor === "stop" ? setSS(pickFor, target) : selectTarget(target));
+    b.dataset.key = JSON.stringify(target);
+    return b;
+  }
+
+  function renderXmlTree() {
+    const tree = $("xmlTree"); tree.innerHTML = "";
+    let doc;
+    try { doc = parseXml(xml.text); } catch (e) { setMsg($("xmlMsg"), e.message, "err"); return; }
+    let count = 0;
+    const walk = (el, depth) => {
+      if (count++ >= MAX_NODES) return;
+      const row = document.createElement("div");
+      row.className = "xrow"; row.style.paddingLeft = (depth * 18 + 6) + "px";
+      const p = pathOf(el);
+      const tag = document.createElement("span"); tag.className = "xtag"; tag.textContent = "<" + el.nodeName + ">";
+      row.appendChild(tag);
+      let search = el.nodeName;
+      Array.from(el.attributes).forEach(a => {
+        row.appendChild(chip(a.name + '="' + a.value + '"', "xattr", { path: p.path, tags: p.tags, label: p.label, attr: a.name }, "Click to write the number into this attribute"));
+        search += " " + a.name + " " + a.value;
+      });
+      const kids = Array.from(el.children);
+      if (!kids.length) {
+        const txt = el.textContent.trim();
+        row.appendChild(chip(txt === "" ? "(empty text)" : txt, "xtext", { path: p.path, tags: p.tags, label: p.label, attr: null }, "Click to write the number as this element's text"));
+        search += " " + txt;
+      }
+      row.dataset.search = search.toLowerCase();
+      tree.appendChild(row);
+      kids.forEach(k => walk(k, depth + 1));
+    };
+    walk(doc.documentElement, 0);
+    $("xmlInfo").textContent = "File: " + xml.name + (count > MAX_NODES ? " · showing the first " + MAX_NODES + " elements – use the filter to find others" : "");
+    markSelected();
+    applyFilter();
+  }
+
+  function markSelected() {
+    const key = xmlTarget ? JSON.stringify(xmlTarget) : null;
+    const ruleKeys = new Set(rules.map(r => JSON.stringify(r.target)).concat([startT, stopT].filter(Boolean).map(t => JSON.stringify(t))));
+    document.querySelectorAll("#xmlTree .xchip").forEach(c => {
+      c.classList.toggle("sel", c.dataset.key === key);
+      c.classList.toggle("rule", ruleKeys.has(c.dataset.key));
+    });
+    const box = $("targetBox");
+    if (!xmlTarget) { box.textContent = "No location selected yet – click a value in the tree."; box.className = "target-box"; return; }
+    let cur = "";
+    try { const el = resolveTarget(parseXml(xml.text), xmlTarget); cur = el ? currentValue(el, xmlTarget) : null; } catch (e) {}
+    box.className = "target-box set";
+    box.innerHTML = "";
+    const k = document.createElement("div"); k.className = "k"; k.textContent = "The number will be written to:";
+    const v = document.createElement("div"); v.className = "v"; v.textContent = describeTarget(xmlTarget);
+    const c = document.createElement("div"); c.className = "muted";
+    c.textContent = cur === null ? "⚠ This location was not found in the current XML – choose again." : "Current value in the file: " + (cur === "" ? "(empty)" : cur);
+    box.append(k, v, c);
+  }
+
+  function selectTarget(t) {
+    xmlTarget = t;
+    store.set(KEYS.xmlTarget, JSON.stringify(t));
+    markSelected(); updateReady();
+    setMsg($("xmlMsg"), "Location saved.", "ok");
+  }
+
+  function applyFilter() {
+    const q = $("xmlFilter").value.trim().toLowerCase();
+    document.querySelectorAll("#xmlTree .xrow").forEach(r => r.classList.toggle("hidden", q !== "" && !r.dataset.search.includes(q)));
+  }
+  $("xmlFilter").addEventListener("input", applyFilter);
+
+  function showXml() {
+    $("xmlBadge").textContent = "Saved"; $("xmlBadge").className = "badge ok";
+    $("pickXml").classList.add("hidden"); $("xmlFile").classList.add("hidden"); $("clearXml").classList.remove("hidden");
+    $("xmlPicker").classList.remove("hidden");
+    renderXmlTree(); updateReady();
+  }
+
+  async function useXmlFile(file, handle) {
+    const text = await readXmlFile(file);
+    const data = { name: file.name, text };
+    if (!store.set(KEYS.xml, JSON.stringify(data))) throw new Error("The XML file is too large to save in the browser.");
+    await idbSet("xmlHandle", handle || undefined).catch(() => {});
+    xml = data; xmlTarget = null; store.del(KEYS.xmlTarget);
+    setTimeout(() => { renderRules(); renderSS(); }, 0);
+    setMsg($("xmlMsg"), handle
+      ? "Connected to " + file.name + ". Now click where the number should go."
+      : "XML loaded. Now click where the number should go.", "ok");
+    $("xmlMode").textContent = handle
+      ? "✓ The result will be saved directly into " + (handle.path || file.name) + "."
+      : "This browser cannot edit files directly – the Enter F screen will download an updated copy instead.";
+    showXml();
+  }
+
+  $("pickXml").addEventListener("click", async () => {
+    if (!canPickFile) { $("xmlFile").click(); return; }
+    try {
+      const handle = await pickXmlHandle();
+      await ensureWritePermission(handle);           // ask now, while the user is here
+      await useXmlFile(await IdFinder.fileFromHandle(handle), handle);
+    } catch (e) { if (e.name !== "AbortError") setMsg($("xmlMsg"), e.message, "err"); }
+  });
+
+  $("xmlFile").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    try { await useXmlFile(file, null); }
+    catch (e) { $("xmlFile").value = ""; setMsg($("xmlMsg"), e.message, "err"); }
+  });
+
+  $("clearXml").addEventListener("click", () => {
+    if (!confirm("Replace the saved XML file? The selected Index location will be cleared (Transmitter mode parameters are kept).")) return;
+    store.del(KEYS.xml); store.del(KEYS.xmlTarget); xml = null; xmlTarget = null;
+    idbSet("xmlHandle", undefined).catch(() => {});
+    $("xmlFile").value = ""; $("pickXml").classList.remove("hidden"); $("clearXml").classList.add("hidden");
+    $("xmlMode").textContent = "";
+    $("xmlPicker").classList.add("hidden"); $("xmlTree").innerHTML = "";
+    $("xmlBadge").textContent = "Not loaded"; $("xmlBadge").className = "badge no";
+    setMsg($("xmlMsg"), "", ""); setPicking(null); renderRules(); renderSS(); updateReady();
+  });
+
+  /* ---------- Transmitter mode parameters ---------- */
+  function saveRules() { store.set(KEYS.modeRules, JSON.stringify(rules)); }
+
+  function renderRules() {
+    const t = $("rulesTable"); t.innerHTML = "";
+    $("modeBadge").textContent = rules.length ? rules.length + " parameter" + (rules.length > 1 ? "s" : "") : "No parameters";
+    $("modeBadge").className = "badge " + (rules.length ? "ok" : "no");
+    if (!rules.length) {
+      const tr = document.createElement("tr"); const td = document.createElement("td");
+      td.className = "empty"; td.textContent = xml ? "No parameters yet – click “Add parameter” and pick a value in the XML tree."
+        : "Load the XML file in section 3 first.";
+      tr.appendChild(td); t.appendChild(tr); markSelected(); return;
+    }
+    const head = document.createElement("tr");
+    ["XML location", "Value when Table", "Value when Fixed", ""].forEach(h => { const th = document.createElement("th"); th.textContent = h; head.appendChild(th); });
+    t.appendChild(head);
+    let doc = null; try { doc = xml ? parseXml(xml.text) : null; } catch (e) {}
+    rules.forEach((r, i) => {
+      const tr = document.createElement("tr");
+      const loc = document.createElement("td"); loc.className = "loc";
+      loc.textContent = describeTarget(r.target);
+      if (doc && !resolveTarget(doc, r.target)) { loc.textContent += "  ⚠ not found"; loc.classList.add("bad"); }
+      tr.appendChild(loc);
+      ["table", "fixed"].forEach(m => {
+        const td = document.createElement("td"); const inp = document.createElement("input");
+        inp.type = "text"; inp.className = "ltr"; inp.value = r[m] ?? "";
+        inp.addEventListener("input", () => { r[m] = inp.value; saveRules(); });
+        td.appendChild(inp); tr.appendChild(td);
+      });
+      const del = document.createElement("td"); const b = document.createElement("button");
+      b.className = "danger small"; b.textContent = "✕"; b.title = "Remove this parameter";
+      b.addEventListener("click", () => { rules.splice(i, 1); saveRules(); renderRules(); });
+      del.appendChild(b); tr.appendChild(del);
+      t.appendChild(tr);
+    });
+    markSelected();
+  }
+
+  const PICK_TEXT = {
+    rule: "Adding a <b>Transmitter mode</b> parameter – click the value in the tree below.",
+    start: "Choosing where <b>Start</b> is written – click the value in the tree below.",
+    stop: "Choosing where <b>Stop</b> is written – click the value in the tree below."
+  };
+  function setPicking(what) {
+    pickFor = what || null;
+    const on = !!pickFor;
+    if (on) $("pickBannerText").innerHTML = PICK_TEXT[pickFor];
+    $("pickBanner").classList.toggle("hidden", !on);
+    $("xmlTree").classList.toggle("picking", on);
+    ["addRule", "pickStart", "pickStop"].forEach(id => { $(id).disabled = on; });
+  }
+  function startPicking(what, msgEl) {
+    if (!xml) { setMsg(msgEl, "Load the XML file in section 3 first.", "err"); return; }
+    setMsg(msgEl, "", "");
+    setPicking(what);
+    setCollapsed("secXml", false);
+    $("pickBanner").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /* ----- Table: Start / Stop locations ----- */
+  function renderSS() {
+    let doc = null; try { doc = xml ? parseXml(xml.text) : null; } catch (e) {}
+    [["start", startT], ["stop", stopT]].forEach(([w, t]) => {
+      $(w + "Path").textContent = t ? describeTarget(t) : "Not set";
+      $(w + "Box").classList.toggle("set", !!t);
+      $("clear" + (w === "start" ? "Start" : "Stop")).classList.toggle("hidden", !t);
+      let cur = "";
+      if (t && doc) { const el = resolveTarget(doc, t); cur = el ? "Current value in the file: " + (currentValue(el, t) || "(empty)") : "⚠ Not found in the current XML – choose again."; }
+      $(w + "Cur").textContent = cur;
+    });
+    markSelected();
+  }
+  function setSS(which, target) {
+    if (which === "start") startT = target; else stopT = target;
+    store.set(which === "start" ? KEYS.startTarget : KEYS.stopTarget, JSON.stringify(target));
+    setPicking(null); renderSS();
+    setMsg($("ssMsg"), (which === "start" ? "Start" : "Stop") + " will be written to " + describeTarget(target) + ".", "ok");
+    setCollapsed("secMode", false);
+    $("startBox").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  $("pickStart").addEventListener("click", () => startPicking("start", $("ssMsg")));
+  $("pickStop").addEventListener("click", () => startPicking("stop", $("ssMsg")));
+  $("clearStart").addEventListener("click", () => { startT = null; store.del(KEYS.startTarget); renderSS(); });
+  $("clearStop").addEventListener("click", () => { stopT = null; store.del(KEYS.stopTarget); renderSS(); });
+
+  function addRule(target) {
+    const key = JSON.stringify(target);
+    if (rules.some(r => JSON.stringify(r.target) === key)) {
+      setMsg($("modeMsg"), "That location is already in the list.", "warn");
+    } else {
+      let cur = "";
+      try { const el = resolveTarget(parseXml(xml.text), target); cur = el ? currentValue(el, target) : ""; } catch (e) {}
+      rules.push({ target, table: cur, fixed: cur });
+      saveRules();
+      setMsg($("modeMsg"), "Added " + describeTarget(target) + " – now type its value for Table and for Fixed.", "ok");
+    }
+    setPicking(null); renderRules();
+    setCollapsed("secMode", false);
+    $("secMode").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("addRule").addEventListener("click", () => startPicking("rule", $("modeMsg")));
+  $("cancelPick").addEventListener("click", () => setPicking(null));
+
+  /* ---------- Collapsible sections ---------- */
+  let collapsed = {};
+  try { collapsed = JSON.parse(store.get(KEYS.collapsed) || "{}") || {}; } catch (e) {}
+  function setCollapsed(id, on) {
+    $(id).classList.toggle("collapsed", on);
+    collapsed[id] = on; store.set(KEYS.collapsed, JSON.stringify(collapsed));
+  }
+  document.querySelectorAll("section.card[id^=sec]").forEach(sec => {
+    const h = sec.querySelector("h2");
+    h.classList.add("toggle");
+    const chev = document.createElement("span"); chev.className = "chev"; chev.textContent = "▾"; h.appendChild(chev);
+    h.title = "Click to collapse / expand";
+    h.addEventListener("click", () => setCollapsed(sec.id, !sec.classList.contains("collapsed")));
+    if (collapsed[sec.id]) sec.classList.add("collapsed");
+  });
+
+  /* ---------- Program to restart (desktop app) ---------- */
+  (function () {
+    const { isDesktop, desktop, loadProgram, saveProgram } = IdFinder;
+    $("progBrowser").classList.toggle("hidden", isDesktop);
+    $("progDesktop").classList.toggle("hidden", !isDesktop);
+    if (!isDesktop) { $("progBadge").textContent = "Desktop app only"; return; }
+    const p = loadProgram();
+    $("progPath").value = p.path || ""; $("progArgs").value = p.args || ""; $("progAuto").checked = p.auto !== false;
+    const badge = () => {
+      const set = !!$("progPath").value.trim();
+      $("progBadge").textContent = !set ? "Not set" : $("progAuto").checked ? "Auto restart" : "Set (manual)";
+      $("progBadge").className = "badge " + (set ? "ok" : "no");
+    };
+    const save = () => { saveProgram({ path: $("progPath").value.trim(), args: $("progArgs").value, auto: $("progAuto").checked }); badge(); };
+    ["progPath", "progArgs"].forEach(id => $(id).addEventListener("input", save));
+    $("progAuto").addEventListener("change", save);
+    $("browseProg").addEventListener("click", async () => {
+      const r = await desktop.pickProgram();
+      if (r) { $("progPath").value = r; save(); setMsg($("progMsg"), "Program saved.", "ok"); }
+    });
+    $("testProg").addEventListener("click", async () => {
+      save();
+      const path = $("progPath").value.trim();
+      if (!path) return setMsg($("progMsg"), "Choose the program first.", "err");
+      setMsg($("progMsg"), "Restarting…", "");
+      const r = await desktop.restartProgram(path, $("progArgs").value);
+      setMsg($("progMsg"), r && r.ok ? "✓ " + r.name + " restarted" + (r.wasRunning ? "" : " (it was not running – started it)") + "."
+        : "⚠ " + ((r && r.message) || "Could not restart."), r && r.ok ? "ok" : "err");
+    });
+    badge();
+  })();
+
+  /* ---------- Restore ---------- */
+  $("headerMode").value = store.get(KEYS.headerMode) || "auto";
+  const cfg = IdFinder.loadConfig();
+  if (cfg.formulaSrc !== null) $("formula").value = cfg.formulaSrc;
+  compiled = cfg.formula;
+  if (cfg.errors.length) setMsg($("formulaMsg"), cfg.errors.join(" · "), "err");
+  showFormulaState();
+  const saved = loadSavedRaw();
+  if (saved && cfg.table) { raw = saved.raw; fileName = saved.name; showTable(true); }
+  else if (store.get(KEYS.legacyCsv)) {
+    clearData();
+    setMsg($("csvMsg"), "The previously saved file was not read correctly (it is an Excel file). Please load it again.", "warn");
+  }
+  const xc = loadXmlConfig();
+  rules = xc.rules || []; startT = xc.start; stopT = xc.stop;
+  if (xc.xml) {
+    xml = xc.xml; xmlTarget = xc.target; showXml();
+    IdFinder.idbGet("xmlHandle").then(h => {
+      $("xmlMode").textContent = h ? "✓ Connected to " + (h.path || h.name) + " – the result is saved directly into this file."
+        : "Not connected to a file on disk – the Enter F screen will download an updated copy. Use Replace XML… to connect the file.";
+    });
+  }
+  renderRules();
+  renderSS();
+  updateReady();
+})();
+  } else {
+    /* ===== Enter F screen ===== */
+(function () {
+  "use strict";
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile, restartAfterSave } = IdFinder;
+  const cfg = IdFinder.loadConfig();
+
+  const missing = [];
+  if (!cfg.formula) missing.push("formula");
+  if (!cfg.table) missing.push("data file");
+  if (missing.length) {
+    setMsg($("notReadyMsg"), (cfg.errors.length ? cfg.errors.join(" · ") + " · " : "") +
+      "Missing in Settings: " + missing.join(" and ") + ".", "warn");
+    $("notReady").classList.remove("hidden");
+    return;
+  }
+
+  const xc = loadXmlConfig();
+  const xmlReady = !!(xc.xml && xc.target);
+  let xmlHandle = null;
+  const handleReady = idbGet("xmlHandle").then(h => { xmlHandle = h || null; });
+  const rules = xc.rules || [];
+  const MODE_NAME = { table: "Table", fixed: "Fixed" };
+  let txMode = store.get(KEYS.txMode);
+  if (txMode !== "table" && txMode !== "fixed") txMode = null;
+  const retryNote = (el) => (n, max) => { el.className = el.className.replace(/ (ok|err)/g, "");
+    el.textContent = "The file seems to be open in another program – retrying (" + n + "/" + (max - 1) + ")…"; };
+
+  /* ----- Transmitter mode ----- */
+  function setModeNote(text, kind) { $("modeNote").textContent = text; $("modeNote").className = "mode-note" + (kind ? " " + kind : ""); }
+
+  async function saveMode() {
+    if (!txMode) return;
+    if (!rules.length) return setModeNote(MODE_NAME[txMode] + " selected · no XML parameters are set for Transmitter mode in Settings.", "");
+    if (!xc.xml) return setModeNote("No XML file in Settings.", "err");
+    if (!xmlHandle) return setModeNote(MODE_NAME[txMode] + " selected · not connected to the XML file – it will be included in Download XML.", "");
+    setModeNote("Saving " + MODE_NAME[txMode] + " to " + xmlHandle.name + "…", "");
+    try {
+      await writeIntoXmlFile(xmlHandle, modeEdits(rules, txMode), retryNote($("modeNote")));
+      const okText = "✓ " + MODE_NAME[txMode] + " saved into " + xmlHandle.name + " (" + rules.length + " parameter" + (rules.length > 1 ? "s" : "") + ")";
+      setModeNote(okText, "ok");
+      const rs = await restartAfterSave();
+      if (rs) setModeNote(okText + " · " + rs, rs.startsWith("⚠") ? "err" : "ok");
+    } catch (e) { setModeNote("⚠ Not saved: " + e.message + " – click the mode again to retry.", "err"); }
+  }
+
+  document.querySelectorAll('input[name="txMode"]').forEach(r => {
+    r.checked = r.value === txMode;
+    r.addEventListener("change", () => { txMode = r.value; store.set(KEYS.txMode, txMode); showSSState(); saveMode(); });
+    r.addEventListener("click", () => { if (r.checked && r.value === txMode && $("modeNote").classList.contains("err")) saveMode(); });
+  });
+  handleReady.then(() => {
+    if (!txMode) setModeNote("Choose a mode.", "");
+    else setModeNote("Current mode: " + MODE_NAME[txMode], "");
+  });
+
+  /* ----- Table: Start / Stop ----- */
+  function ssErrors() {
+    if (txMode !== "table") return [];
+    return [rangeError("Start", $("startIn").value), rangeError("Stop", $("stopIn").value)].filter(Boolean);
+  }
+  function ssEdits() {
+    if (txMode !== "table" || ssErrors().length) return [];
+    const out = [];
+    if (xc.start) out.push({ target: xc.start, value: String(Number($("startIn").value)) });
+    if (xc.stop) out.push({ target: xc.stop, value: String(Number($("stopIn").value)) });
+    return out;
+  }
+  function showSSState() {
+    const isTable = txMode === "table", isFixed = txMode === "fixed";
+    $("ssFields").classList.toggle("hidden", !isTable);
+    $("fixedPart").classList.toggle("hidden", !isFixed);     // F is entered only in Fixed mode
+    if (!isFixed) $("result").classList.add("hidden");
+    ["startIn", "stopIn"].forEach(id => {
+      const name = id === "startIn" ? "Start" : "Stop";
+      $(id).classList.toggle("bad", isTable && $(id).value !== "" && !!rangeError(name, $(id).value));
+    });
+    if (!isTable) { $("ssNote").textContent = ""; return; }
+    const errs = ssErrors().filter(e => !/is empty/.test(e));
+    $("ssNote").className = "mode-note" + (errs.length ? " err" : "");
+    $("ssNote").textContent = errs.length ? "⚠ " + errs.join(" ")
+      : (!xc.start || !xc.stop) ? "Start/Stop XML locations are not set in Settings." : "";
+  }
+  async function saveSS() {
+    showSSState();
+    const note = $("ssNote"), errs = ssErrors();
+    const say = (t, k) => { note.className = "mode-note" + (k ? " " + k : ""); note.textContent = t; };
+    if (errs.length) return say("⚠ " + errs.join(" "), "err");
+    if (!xc.start || !xc.stop) return say("⚠ Choose the Start and Stop XML locations in Settings (section 4) first.", "err");
+    if (!xmlHandle) return say("⚠ Not connected to the XML file – connect it in Settings (section 3).", "err");
+    const edits = ssEdits();
+    say("Saving…", "");
+    try {
+      await writeIntoXmlFile(xmlHandle, edits, retryNote($("ssNote")));
+      $("ssNote").className = "mode-note ok";
+      const okText = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
+      $("ssNote").textContent = okText;
+      const rs = await restartAfterSave();
+      if (rs) { $("ssNote").textContent = okText + " · " + rs; if (rs.startsWith("⚠")) $("ssNote").className = "mode-note err"; }
+    } catch (e) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Not saved: " + e.message; }
+  }
+  [["startIn", KEYS.startVal], ["stopIn", KEYS.stopVal]].forEach(([id, key]) => {
+    const v = store.get(key);
+    $(id).value = v !== null ? v : (id === "startIn" ? "0" : "");   // Start defaults to 0
+    $(id).addEventListener("input", () => { store.set(key, $(id).value); showSSState(); });
+    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") saveSS(); });
+  });
+  $("setSS").addEventListener("click", saveSS);
+  showSSState();
+
+  /* Index + current mode (+ Start/Stop in Table mode), written together. */
+  function allEdits() {
+    return [{ target: xc.target, value: $("rIndex").textContent }].concat(modeEdits(rules, txMode), ssEdits());
+  }
+
+  async function saveToXml() {
+    const v = $("rIndex").textContent, where = describeTarget(xc.target);
+    $("xmlNote").className = "xml-note"; $("xmlNote").textContent = "Saving to " + xmlHandle.name + "…";
+    try {
+      await writeIntoXmlFile(xmlHandle, allEdits(), retryNote($("xmlNote")));
+      $("xmlNote").className = "xml-note ok";
+      $("xmlNote").textContent = "✓ Saved " + v + " into " + xmlHandle.name + " at " + where +
+        (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "") +
+        (txMode === "table" && xc.start && xc.stop ? " · Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) : "");
+      $("writeXml").classList.add("hidden");
+      const rs = await restartAfterSave();
+      if (rs) { $("xmlNote").textContent += " · " + rs; if (rs.startsWith("⚠")) $("xmlNote").className = "xml-note err"; }
+    } catch (e) {
+      $("xmlNote").className = "xml-note err";
+      $("xmlNote").textContent = "⚠ Not saved: " + e.message;
+      $("writeXml").classList.remove("hidden");
+    }
+  }
+  $("sFormula").textContent = "ID = " + cfg.formulaSrc;
+  $("main").classList.remove("hidden");
+
+  function run() {
+    const msg = $("runMsg");
+    $("result").classList.add("hidden");
+    const F = toNum($("fInput").value);
+    if (!isFinite(F)) return setMsg(msg, "Please enter a valid number for F.", "err");
+    store.set(KEYS.lastF, String(F));
+    const ssErr = ssErrors();
+    if (ssErr.length) { showSSState(); return setMsg(msg, "Table mode: " + ssErr.join(" "), "err"); }
+
+    let id;
+    try { id = cfg.formula(F); } catch (e) { return setMsg(msg, "Error evaluating the formula: " + e.message, "err"); }
+    if (!isFinite(id)) return setMsg(msg, "The formula returned an invalid value: " + id, "err");
+
+    const t = cfg.table, idc = cfg.idCol;
+    const found = findRow(t, idc, id);
+    if (!found.row) {
+      const hint = found.closest != null ? " (closest ID: " + found.closest + ")" : "";
+      return setMsg(msg, "ID " + fmt(id) + " was not found in column " + t.headers[idc] + hint, "err");
+    }
+    const prevN = found.row.n - 1;
+    if (prevN < 1) return setMsg(msg, "The ID is in the first row – there is no row before it.", "err");
+    setMsg(msg, "", "");
+    $("rIndex").textContent = String(prevN);
+    $("copy").textContent = "Copy";
+    $("writeXml").classList.add("hidden");
+    $("downloadXml").classList.toggle("hidden", !xmlReady || !!xmlHandle);
+    $("xmlNote").className = "xml-note";
+    $("xmlNote").textContent = !xmlReady ? "No XML location set in Settings – the number is not written to any XML."
+      : xmlHandle ? "" : "Not connected to the XML file on disk – use Download XML (or connect the file in Settings).";
+    $("result").classList.remove("hidden");
+    if (xmlReady && xmlHandle) saveToXml();
+  }
+
+  $("writeXml").addEventListener("click", saveToXml);
+
+  $("downloadXml").addEventListener("click", () => {
+    try {
+      const out = applyEditsToXml(xc.xml.text, allEdits());
+      const url = URL.createObjectURL(new Blob([out], { type: "application/xml" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = xc.xml.name || "output.xml";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      $("xmlNote").textContent = "✓ Downloaded " + a.download + " with " + describeTarget(xc.target) + " = " + $("rIndex").textContent;
+    } catch (e) { $("xmlNote").textContent = "⚠ " + e.message; }
+  });
+
+  $("copy").addEventListener("click", () => {
+    const v = $("rIndex").textContent;
+    const done = () => { $("copy").textContent = "Copied ✓"; };
+    if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, () => {});
+    else { const t = document.createElement("textarea"); t.value = v; document.body.appendChild(t); t.select();
+      try { document.execCommand("copy"); done(); } catch (e) {} t.remove(); }
+  });
+
+  $("run").addEventListener("click", run);
+  $("fInput").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+  const lastF = store.get(KEYS.lastF);
+  if (lastF !== null) $("fInput").value = lastF;
+})();
+  }
+})();
+</script>
+</body>
+</html>

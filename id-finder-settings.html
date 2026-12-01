@@ -115,6 +115,30 @@
     <div id="ssMsg" class="msg"></div>
   </section>
 
+  <section class="card" id="secProgram">
+    <h2>5. Program to restart <span id="progBadge" class="badge no">Not set</span></h2>
+    <div id="progBrowser" class="muted hidden">This option works only in the <b>ID Finder desktop app</b> (ID-Finder.exe), not in a web browser.</div>
+    <div id="progDesktop" class="hidden">
+      <p class="muted">The program that reads the XML. After every save to the XML (Set, mode change, Calculate) it is
+        <b>closed and started again</b>, so it loads the new values.</p>
+      <div class="row">
+        <label for="progPath">Program:</label>
+        <input id="progPath" type="text" class="ltr grow" placeholder="C:\Program Files\...\Program.exe">
+        <button id="browseProg" class="secondary">Browse…</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label for="progArgs">Arguments (optional):</label>
+        <input id="progArgs" type="text" class="ltr grow" placeholder="leave empty if not needed">
+      </div>
+      <label class="check" style="margin-top:12px"><input id="progAuto" type="checkbox"> Restart automatically after every save to the XML</label>
+      <div class="row" style="margin-top:12px">
+        <button id="testProg">↻ Restart now (test)</button>
+      </div>
+      <p class="muted">Note: every running copy of this program is closed (forced), then one copy is started.</p>
+    </div>
+    <div id="progMsg" class="msg"></div>
+  </section>
+
   <section class="card" id="secStatus">
     <h2>Status</h2>
     <div id="readyMsg" class="msg"></div>
@@ -341,7 +365,7 @@
       ? "Connected to " + file.name + ". Now click where the number should go."
       : "XML loaded. Now click where the number should go.", "ok");
     $("xmlMode").textContent = handle
-      ? "✓ The result will be saved directly into " + file.name + " on your computer."
+      ? "✓ The result will be saved directly into " + (handle.path || file.name) + "."
       : "This browser cannot edit files directly – the Enter F screen will download an updated copy instead.";
     showXml();
   }
@@ -351,7 +375,7 @@
     try {
       const handle = await pickXmlHandle();
       await ensureWritePermission(handle);           // ask now, while the user is here
-      await useXmlFile(await handle.getFile(), handle);
+      await useXmlFile(await IdFinder.fileFromHandle(handle), handle);
     } catch (e) { if (e.name !== "AbortError") setMsg($("xmlMsg"), e.message, "err"); }
   });
 
@@ -492,6 +516,38 @@
     if (collapsed[sec.id]) sec.classList.add("collapsed");
   });
 
+  /* ---------- Program to restart (desktop app) ---------- */
+  (function () {
+    const { isDesktop, desktop, loadProgram, saveProgram } = IdFinder;
+    $("progBrowser").classList.toggle("hidden", isDesktop);
+    $("progDesktop").classList.toggle("hidden", !isDesktop);
+    if (!isDesktop) { $("progBadge").textContent = "Desktop app only"; return; }
+    const p = loadProgram();
+    $("progPath").value = p.path || ""; $("progArgs").value = p.args || ""; $("progAuto").checked = p.auto !== false;
+    const badge = () => {
+      const set = !!$("progPath").value.trim();
+      $("progBadge").textContent = !set ? "Not set" : $("progAuto").checked ? "Auto restart" : "Set (manual)";
+      $("progBadge").className = "badge " + (set ? "ok" : "no");
+    };
+    const save = () => { saveProgram({ path: $("progPath").value.trim(), args: $("progArgs").value, auto: $("progAuto").checked }); badge(); };
+    ["progPath", "progArgs"].forEach(id => $(id).addEventListener("input", save));
+    $("progAuto").addEventListener("change", save);
+    $("browseProg").addEventListener("click", async () => {
+      const r = await desktop.pickProgram();
+      if (r) { $("progPath").value = r; save(); setMsg($("progMsg"), "Program saved.", "ok"); }
+    });
+    $("testProg").addEventListener("click", async () => {
+      save();
+      const path = $("progPath").value.trim();
+      if (!path) return setMsg($("progMsg"), "Choose the program first.", "err");
+      setMsg($("progMsg"), "Restarting…", "");
+      const r = await desktop.restartProgram(path, $("progArgs").value);
+      setMsg($("progMsg"), r && r.ok ? "✓ " + r.name + " restarted" + (r.wasRunning ? "" : " (it was not running – started it)") + "."
+        : "⚠ " + ((r && r.message) || "Could not restart."), r && r.ok ? "ok" : "err");
+    });
+    badge();
+  })();
+
   /* ---------- Restore ---------- */
   $("headerMode").value = store.get(KEYS.headerMode) || "auto";
   const cfg = IdFinder.loadConfig();
@@ -510,7 +566,7 @@
   if (xc.xml) {
     xml = xc.xml; xmlTarget = xc.target; showXml();
     IdFinder.idbGet("xmlHandle").then(h => {
-      $("xmlMode").textContent = h ? "✓ Connected to " + h.name + " – the result is saved directly into this file."
+      $("xmlMode").textContent = h ? "✓ Connected to " + (h.path || h.name) + " – the result is saved directly into this file."
         : "Not connected to a file on disk – the Enter F screen will download an updated copy. Use Replace XML… to connect the file.";
     });
   }

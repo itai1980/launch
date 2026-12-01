@@ -176,6 +176,8 @@ h3.sub { font-size: 1rem; margin: 22px 0 6px; padding-top: 16px; border-top: 1px
 .ss-field input { font-size: 1.15rem; padding: 10px 12px; border-radius: 12px; width: 100%; }
 input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 18%, transparent) !important; }
 .set-btn { display: block; width: 100%; margin-top: 10px; padding: 11px 18px; font-size: 1.05rem; border-radius: 12px; }
+label.check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -341,6 +343,30 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     <div id="ssMsg" class="msg"></div>
   </section>
 
+  <section class="card" id="secProgram">
+    <h2>5. Program to restart <span id="progBadge" class="badge no">Not set</span></h2>
+    <div id="progBrowser" class="muted hidden">This option works only in the <b>ID Finder desktop app</b> (ID-Finder.exe), not in a web browser.</div>
+    <div id="progDesktop" class="hidden">
+      <p class="muted">The program that reads the XML. After every save to the XML (Set, mode change, Calculate) it is
+        <b>closed and started again</b>, so it loads the new values.</p>
+      <div class="row">
+        <label for="progPath">Program:</label>
+        <input id="progPath" type="text" class="ltr grow" placeholder="C:\Program Files\...\Program.exe">
+        <button id="browseProg" class="secondary">Browse…</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label for="progArgs">Arguments (optional):</label>
+        <input id="progArgs" type="text" class="ltr grow" placeholder="leave empty if not needed">
+      </div>
+      <label class="check" style="margin-top:12px"><input id="progAuto" type="checkbox"> Restart automatically after every save to the XML</label>
+      <div class="row" style="margin-top:12px">
+        <button id="testProg">↻ Restart now (test)</button>
+      </div>
+      <p class="muted">Note: every running copy of this program is closed (forced), then one copy is started.</p>
+    </div>
+    <div id="progMsg" class="msg"></div>
+  </section>
+
   <section class="card" id="secStatus">
     <h2>Status</h2>
     <div id="readyMsg" class="msg"></div>
@@ -368,7 +394,8 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     startTarget: "idFinder.startTarget", // XML location for Table → Start
     stopTarget: "idFinder.stopTarget",   // XML location for Table → Stop
     startVal: "idFinder.startVal", stopVal: "idFinder.stopVal",
-    collapsed: "idFinder.collapsed"   // JSON: { sectionId: true }
+    collapsed: "idFinder.collapsed",  // JSON: { sectionId: true }
+    program: "idFinder.program"       // JSON: { path, args, auto } – desktop app only
   };
 
   const store = {
@@ -750,7 +777,17 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
   }
 
   /* ---------- Direct file access (Chrome / Edge): remember the chosen XML file ---------- */
-  const canPickFile = typeof window.showOpenFilePicker === "function";
+  /* In the desktop app (Electron) window.desktop gives direct file access and program restart. */
+  const desktop = global.desktop || null;
+  const isDesktop = !!desktop;
+  const canPickFile = isDesktop || typeof window.showOpenFilePicker === "function";
+
+  /* A "handle" is either a browser FileSystemFileHandle or, in the desktop app, { kind: "desktop", path, name }. */
+  const isDesktopHandle = (h) => !!(h && h.kind === "desktop");
+  async function fileFromHandle(handle) {
+    if (isDesktopHandle(handle)) return new File([await desktop.readFile(handle.path)], handle.name);
+    return handle.getFile();
+  }
 
   function idb() {
     return new Promise((res, rej) => {
@@ -771,12 +808,18 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
   }
 
   async function pickXmlHandle() {
+    if (isDesktop) {
+      const r = await desktop.pickXml();
+      if (!r) { const e = new Error("cancelled"); e.name = "AbortError"; throw e; }
+      return { kind: "desktop", path: r.path, name: r.name };
+    }
     const [h] = await window.showOpenFilePicker({ multiple: false,
       types: [{ description: "XML file", accept: { "application/xml": [".xml"], "text/xml": [".xml"] } }] });
     return h;
   }
 
   async function ensureWritePermission(handle) {
+    if (isDesktopHandle(handle)) return true;
     const opts = { mode: "readwrite" };
     if (handle.queryPermission && (await handle.queryPermission(opts)) === "granted") return true;
     if (handle.requestPermission && (await handle.requestPermission(opts)) === "granted") return true;
@@ -802,11 +845,16 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     for (let attempt = 1; attempt <= LOCK_RETRIES; attempt++) {
       let w = null;
       try {
-        const text = await readXmlFile(await handle.getFile());
+        const text = await readXmlFile(await fileFromHandle(handle));
         const out = applyEditsToXml(text, edits);              // XML errors are thrown right away (no retry)
         try {
-          w = await handle.createWritable();
-          await w.write(out); await w.close(); w = null;
+          if (isDesktopHandle(handle)) {
+            const r = await desktop.writeFile(handle.path, out);
+            if (!r || !r.ok) { const e = new Error((r && r.message) || "write failed"); e.name = "NoModificationAllowedError"; throw e; }
+          } else {
+            w = await handle.createWritable();
+            await w.write(out); await w.close(); w = null;
+          }
         } catch (e) { lastErr = e; throw e; }
         store.set(KEYS.xml, JSON.stringify({ name: handle.name, text: out }));
         return out;
@@ -821,11 +869,29 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     throw lockedError(handle, lastErr);
   }
 
+  /* ---------- External program restart (desktop app only) ---------- */
+  function loadProgram() {
+    try { return JSON.parse(store.get(KEYS.program) || "null") || { path: "", args: "", auto: true }; }
+    catch (e) { return { path: "", args: "", auto: true }; }
+  }
+  function saveProgram(p) { store.set(KEYS.program, JSON.stringify(p)); }
+  /* Called after every successful save to the XML. Returns a short status text ("" when nothing to do). */
+  async function restartAfterSave() {
+    if (!isDesktop) return "";
+    const p = loadProgram();
+    if (!p.auto || !p.path) return "";
+    try {
+      const r = await desktop.restartProgram(p.path, p.args || "");
+      return r && r.ok ? "↻ " + r.name + " restarted" : "⚠ Could not restart the program: " + ((r && r.message) || "unknown error");
+    } catch (e) { return "⚠ Could not restart the program: " + e.message; }
+  }
+
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
                       loadConfig, findRow, previousRow, renderRow,
                       readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, rangeError, RANGE_MIN, RANGE_MAX, loadXmlConfig,
-                      canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile };
+                      canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile,
+                      desktop, isDesktop, fileFromHandle, loadProgram, saveProgram, restartAfterSave };
 })(window);
 </script>
 <script>
@@ -1054,7 +1120,7 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
       ? "Connected to " + file.name + ". Now click where the number should go."
       : "XML loaded. Now click where the number should go.", "ok");
     $("xmlMode").textContent = handle
-      ? "✓ The result will be saved directly into " + file.name + " on your computer."
+      ? "✓ The result will be saved directly into " + (handle.path || file.name) + "."
       : "This browser cannot edit files directly – the Enter F screen will download an updated copy instead.";
     showXml();
   }
@@ -1064,7 +1130,7 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     try {
       const handle = await pickXmlHandle();
       await ensureWritePermission(handle);           // ask now, while the user is here
-      await useXmlFile(await handle.getFile(), handle);
+      await useXmlFile(await IdFinder.fileFromHandle(handle), handle);
     } catch (e) { if (e.name !== "AbortError") setMsg($("xmlMsg"), e.message, "err"); }
   });
 
@@ -1205,6 +1271,38 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     if (collapsed[sec.id]) sec.classList.add("collapsed");
   });
 
+  /* ---------- Program to restart (desktop app) ---------- */
+  (function () {
+    const { isDesktop, desktop, loadProgram, saveProgram } = IdFinder;
+    $("progBrowser").classList.toggle("hidden", isDesktop);
+    $("progDesktop").classList.toggle("hidden", !isDesktop);
+    if (!isDesktop) { $("progBadge").textContent = "Desktop app only"; return; }
+    const p = loadProgram();
+    $("progPath").value = p.path || ""; $("progArgs").value = p.args || ""; $("progAuto").checked = p.auto !== false;
+    const badge = () => {
+      const set = !!$("progPath").value.trim();
+      $("progBadge").textContent = !set ? "Not set" : $("progAuto").checked ? "Auto restart" : "Set (manual)";
+      $("progBadge").className = "badge " + (set ? "ok" : "no");
+    };
+    const save = () => { saveProgram({ path: $("progPath").value.trim(), args: $("progArgs").value, auto: $("progAuto").checked }); badge(); };
+    ["progPath", "progArgs"].forEach(id => $(id).addEventListener("input", save));
+    $("progAuto").addEventListener("change", save);
+    $("browseProg").addEventListener("click", async () => {
+      const r = await desktop.pickProgram();
+      if (r) { $("progPath").value = r; save(); setMsg($("progMsg"), "Program saved.", "ok"); }
+    });
+    $("testProg").addEventListener("click", async () => {
+      save();
+      const path = $("progPath").value.trim();
+      if (!path) return setMsg($("progMsg"), "Choose the program first.", "err");
+      setMsg($("progMsg"), "Restarting…", "");
+      const r = await desktop.restartProgram(path, $("progArgs").value);
+      setMsg($("progMsg"), r && r.ok ? "✓ " + r.name + " restarted" + (r.wasRunning ? "" : " (it was not running – started it)") + "."
+        : "⚠ " + ((r && r.message) || "Could not restart."), r && r.ok ? "ok" : "err");
+    });
+    badge();
+  })();
+
   /* ---------- Restore ---------- */
   $("headerMode").value = store.get(KEYS.headerMode) || "auto";
   const cfg = IdFinder.loadConfig();
@@ -1223,7 +1321,7 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
   if (xc.xml) {
     xml = xc.xml; xmlTarget = xc.target; showXml();
     IdFinder.idbGet("xmlHandle").then(h => {
-      $("xmlMode").textContent = h ? "✓ Connected to " + h.name + " – the result is saved directly into this file."
+      $("xmlMode").textContent = h ? "✓ Connected to " + (h.path || h.name) + " – the result is saved directly into this file."
         : "Not connected to a file on disk – the Enter F screen will download an updated copy. Use Replace XML… to connect the file.";
     });
   }
@@ -1235,7 +1333,7 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     /* ===== Enter F screen ===== */
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile, restartAfterSave } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -1270,7 +1368,10 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     setModeNote("Saving " + MODE_NAME[txMode] + " to " + xmlHandle.name + "…", "");
     try {
       await writeIntoXmlFile(xmlHandle, modeEdits(rules, txMode), retryNote($("modeNote")));
-      setModeNote("✓ " + MODE_NAME[txMode] + " saved into " + xmlHandle.name + " (" + rules.length + " parameter" + (rules.length > 1 ? "s" : "") + ")", "ok");
+      const okText = "✓ " + MODE_NAME[txMode] + " saved into " + xmlHandle.name + " (" + rules.length + " parameter" + (rules.length > 1 ? "s" : "") + ")";
+      setModeNote(okText, "ok");
+      const rs = await restartAfterSave();
+      if (rs) setModeNote(okText + " · " + rs, rs.startsWith("⚠") ? "err" : "ok");
     } catch (e) { setModeNote("⚠ Not saved: " + e.message + " – click the mode again to retry.", "err"); }
   }
 
@@ -1323,7 +1424,10 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
     try {
       await writeIntoXmlFile(xmlHandle, edits, retryNote($("ssNote")));
       $("ssNote").className = "mode-note ok";
-      $("ssNote").textContent = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
+      const okText = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
+      $("ssNote").textContent = okText;
+      const rs = await restartAfterSave();
+      if (rs) { $("ssNote").textContent = okText + " · " + rs; if (rs.startsWith("⚠")) $("ssNote").className = "mode-note err"; }
     } catch (e) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Not saved: " + e.message; }
   }
   [["startIn", KEYS.startVal], ["stopIn", KEYS.stopVal]].forEach(([id, key]) => {
@@ -1350,6 +1454,8 @@ input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix
         (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "") +
         (txMode === "table" && xc.start && xc.stop ? " · Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) : "");
       $("writeXml").classList.add("hidden");
+      const rs = await restartAfterSave();
+      if (rs) { $("xmlNote").textContent += " · " + rs; if (rs.startsWith("⚠")) $("xmlNote").className = "xml-note err"; }
     } catch (e) {
       $("xmlNote").className = "xml-note err";
       $("xmlNote").textContent = "⚠ Not saved: " + e.message;

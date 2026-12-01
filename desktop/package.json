@@ -1,0 +1,27 @@
+{
+  "name": "id-finder",
+  "productName": "ID Finder",
+  "version": "1.0.0",
+  "description": "ID Finder desktop app",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "local.idfinder.app",
+    "productName": "ID Finder",
+    "files": ["main.js", "preload.js", "icon.png", "app/**"],
+    "directories": { "output": "dist" },
+    "win": {
+      "target": "portable",
+      "icon": "icon.png"
+    },
+    "portable": { "artifactName": "ID-Finder.exe" }
+  }
+}

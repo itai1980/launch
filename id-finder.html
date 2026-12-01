@@ -67,7 +67,7 @@
 <script>
 (function () {
   "use strict";
-  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile } = IdFinder;
+  const { KEYS, store, $, setMsg, toNum, fmt, findRow, loadXmlConfig, applyEditsToXml, modeEdits, rangeError, describeTarget, idbGet, writeIntoXmlFile, restartAfterSave } = IdFinder;
   const cfg = IdFinder.loadConfig();
 
   const missing = [];
@@ -102,7 +102,10 @@
     setModeNote("Saving " + MODE_NAME[txMode] + " to " + xmlHandle.name + "…", "");
     try {
       await writeIntoXmlFile(xmlHandle, modeEdits(rules, txMode), retryNote($("modeNote")));
-      setModeNote("✓ " + MODE_NAME[txMode] + " saved into " + xmlHandle.name + " (" + rules.length + " parameter" + (rules.length > 1 ? "s" : "") + ")", "ok");
+      const okText = "✓ " + MODE_NAME[txMode] + " saved into " + xmlHandle.name + " (" + rules.length + " parameter" + (rules.length > 1 ? "s" : "") + ")";
+      setModeNote(okText, "ok");
+      const rs = await restartAfterSave();
+      if (rs) setModeNote(okText + " · " + rs, rs.startsWith("⚠") ? "err" : "ok");
     } catch (e) { setModeNote("⚠ Not saved: " + e.message + " – click the mode again to retry.", "err"); }
   }
 
@@ -155,7 +158,10 @@
     try {
       await writeIntoXmlFile(xmlHandle, edits, retryNote($("ssNote")));
       $("ssNote").className = "mode-note ok";
-      $("ssNote").textContent = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
+      const okText = "✓ Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) + " saved into " + xmlHandle.name;
+      $("ssNote").textContent = okText;
+      const rs = await restartAfterSave();
+      if (rs) { $("ssNote").textContent = okText + " · " + rs; if (rs.startsWith("⚠")) $("ssNote").className = "mode-note err"; }
     } catch (e) { $("ssNote").className = "mode-note err"; $("ssNote").textContent = "⚠ Not saved: " + e.message; }
   }
   [["startIn", KEYS.startVal], ["stopIn", KEYS.stopVal]].forEach(([id, key]) => {
@@ -182,6 +188,8 @@
         (txMode && rules.length ? " · mode: " + MODE_NAME[txMode] : "") +
         (txMode === "table" && xc.start && xc.stop ? " · Start " + Number($("startIn").value) + " / Stop " + Number($("stopIn").value) : "");
       $("writeXml").classList.add("hidden");
+      const rs = await restartAfterSave();
+      if (rs) { $("xmlNote").textContent += " · " + rs; if (rs.startsWith("⚠")) $("xmlNote").className = "xml-note err"; }
     } catch (e) {
       $("xmlNote").className = "xml-note err";
       $("xmlNote").textContent = "⚠ Not saved: " + e.message;

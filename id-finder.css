@@ -166,3 +166,5 @@ h3.sub { font-size: 1rem; margin: 22px 0 6px; padding-top: 16px; border-top: 1px
 .ss-field input { font-size: 1.15rem; padding: 10px 12px; border-radius: 12px; width: 100%; }
 input.bad { border-color: var(--err) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 18%, transparent) !important; }
 .set-btn { display: block; width: 100%; margin-top: 10px; padding: 11px 18px; font-size: 1.05rem; border-radius: 12px; }
+label.check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: var(--accent); }

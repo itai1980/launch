@@ -16,7 +16,8 @@
     startTarget: "idFinder.startTarget", // XML location for Table → Start
     stopTarget: "idFinder.stopTarget",   // XML location for Table → Stop
     startVal: "idFinder.startVal", stopVal: "idFinder.stopVal",
-    collapsed: "idFinder.collapsed"   // JSON: { sectionId: true }
+    collapsed: "idFinder.collapsed",  // JSON: { sectionId: true }
+    program: "idFinder.program"       // JSON: { path, args, auto } – desktop app only
   };
 
   const store = {
@@ -398,7 +399,17 @@
   }
 
   /* ---------- Direct file access (Chrome / Edge): remember the chosen XML file ---------- */
-  const canPickFile = typeof window.showOpenFilePicker === "function";
+  /* In the desktop app (Electron) window.desktop gives direct file access and program restart. */
+  const desktop = global.desktop || null;
+  const isDesktop = !!desktop;
+  const canPickFile = isDesktop || typeof window.showOpenFilePicker === "function";
+
+  /* A "handle" is either a browser FileSystemFileHandle or, in the desktop app, { kind: "desktop", path, name }. */
+  const isDesktopHandle = (h) => !!(h && h.kind === "desktop");
+  async function fileFromHandle(handle) {
+    if (isDesktopHandle(handle)) return new File([await desktop.readFile(handle.path)], handle.name);
+    return handle.getFile();
+  }
 
   function idb() {
     return new Promise((res, rej) => {
@@ -419,12 +430,18 @@
   }
 
   async function pickXmlHandle() {
+    if (isDesktop) {
+      const r = await desktop.pickXml();
+      if (!r) { const e = new Error("cancelled"); e.name = "AbortError"; throw e; }
+      return { kind: "desktop", path: r.path, name: r.name };
+    }
     const [h] = await window.showOpenFilePicker({ multiple: false,
       types: [{ description: "XML file", accept: { "application/xml": [".xml"], "text/xml": [".xml"] } }] });
     return h;
   }
 
   async function ensureWritePermission(handle) {
+    if (isDesktopHandle(handle)) return true;
     const opts = { mode: "readwrite" };
     if (handle.queryPermission && (await handle.queryPermission(opts)) === "granted") return true;
     if (handle.requestPermission && (await handle.requestPermission(opts)) === "granted") return true;
@@ -450,11 +467,16 @@
     for (let attempt = 1; attempt <= LOCK_RETRIES; attempt++) {
       let w = null;
       try {
-        const text = await readXmlFile(await handle.getFile());
+        const text = await readXmlFile(await fileFromHandle(handle));
         const out = applyEditsToXml(text, edits);              // XML errors are thrown right away (no retry)
         try {
-          w = await handle.createWritable();
-          await w.write(out); await w.close(); w = null;
+          if (isDesktopHandle(handle)) {
+            const r = await desktop.writeFile(handle.path, out);
+            if (!r || !r.ok) { const e = new Error((r && r.message) || "write failed"); e.name = "NoModificationAllowedError"; throw e; }
+          } else {
+            w = await handle.createWritable();
+            await w.write(out); await w.close(); w = null;
+          }
         } catch (e) { lastErr = e; throw e; }
         store.set(KEYS.xml, JSON.stringify({ name: handle.name, text: out }));
         return out;
@@ -469,9 +491,27 @@
     throw lockedError(handle, lastErr);
   }
 
+  /* ---------- External program restart (desktop app only) ---------- */
+  function loadProgram() {
+    try { return JSON.parse(store.get(KEYS.program) || "null") || { path: "", args: "", auto: true }; }
+    catch (e) { return { path: "", args: "", auto: true }; }
+  }
+  function saveProgram(p) { store.set(KEYS.program, JSON.stringify(p)); }
+  /* Called after every successful save to the XML. Returns a short status text ("" when nothing to do). */
+  async function restartAfterSave() {
+    if (!isDesktop) return "";
+    const p = loadProgram();
+    if (!p.auto || !p.path) return "";
+    try {
+      const r = await desktop.restartProgram(p.path, p.args || "");
+      return r && r.ok ? "↻ " + r.name + " restarted" : "⚠ Could not restart the program: " + ((r && r.message) || "unknown error");
+    } catch (e) { return "⚠ Could not restart the program: " + e.message; }
+  }
+
   global.IdFinder = { KEYS, store, $, setMsg, compileFormula, toNum, fmt, colLetter,
                       fileToRaw, buildTable, guessIdCol, saveRaw, clearData, loadSavedRaw,
                       loadConfig, findRow, previousRow, renderRow,
                       readXmlFile, parseXml, pathOf, resolveTarget, describeTarget, currentValue, applyToXml, applyEditsToXml, modeEdits, rangeError, RANGE_MIN, RANGE_MAX, loadXmlConfig,
-                      canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile };
+                      canPickFile, idbGet, idbSet, pickXmlHandle, ensureWritePermission, writeIntoXmlFile,
+                      desktop, isDesktop, fileFromHandle, loadProgram, saveProgram, restartAfterSave };
 })(window);
