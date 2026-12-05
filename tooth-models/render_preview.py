@@ -6,6 +6,7 @@ import numpy as np, trimesh
 from PIL import Image, ImageDraw, ImageFont
 
 LIGHT = np.array([0.35, 0.55, 0.75]); LIGHT /= np.linalg.norm(LIGHT)
+FILL = np.array([-0.6, -0.2, 0.5]); FILL /= np.linalg.norm(FILL)
 BASE = np.array([238, 230, 212], float)
 
 def rot(axis, deg):
@@ -19,20 +20,28 @@ VIEWS = {'buccal': rot('x', -90) @ rot('z', 180),
          'mesial': rot('x', -90) @ rot('z', 90),
          'occlusal': np.eye(3)}
 
+def shade_fn(n):
+    """Lambert key + fill light with a soft specular highlight (enamel-like sheen)."""
+    n = n / (np.linalg.norm(n, axis=-1, keepdims=True) + 1e-12)
+    key = np.clip(n @ LIGHT, 0, 1)
+    fill = np.clip(n @ FILL, 0, 1)
+    half = LIGHT + np.array([0, 0, 1.0]); half /= np.linalg.norm(half)
+    spec = np.clip(n @ half, 0, 1) ** 40
+    return 0.16 + 0.62 * key + 0.18 * fill + 0.25 * spec
+
 def raster(m, R, px_per_mm, W, H, cx, cy):
     v = m.vertices @ R.T
-    tri = v[m.faces]
+    vn = m.vertex_normals @ R.T
+    tri = v[m.faces]; tn = vn[m.faces]
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
     keep = n[:, 2] > 0
-    tri, n = tri[keep], n[keep]
-    shade = 0.22 + 0.62 * np.clip(n @ LIGHT, 0, 1) + 0.16 * n[:, 2] ** 8
+    tri, tn = tri[keep], tn[keep]
     P = np.empty_like(tri)
     P[..., 0] = (tri[..., 0] - cx) * px_per_mm + W / 2
     P[..., 1] = H / 2 - (tri[..., 1] - cy) * px_per_mm
     P[..., 2] = tri[..., 2]
     zbuf = np.full((H, W), -np.inf); img = np.full((H, W), -1.0)
-    for t, sh in zip(P, shade):
+    for t, nn in zip(P, tn):
         x0, x1 = int(max(np.floor(t[:, 0].min()), 0)), int(min(np.ceil(t[:, 0].max()), W - 1))
         y0, y1 = int(max(np.floor(t[:, 1].min()), 0)), int(min(np.ceil(t[:, 1].max()), H - 1))
         if x1 < x0 or y1 < y0: continue
@@ -48,7 +57,9 @@ def raster(m, R, px_per_mm, W, H, cx, cy):
         z = w0 * az + w1 * bz + w2 * qz
         sub = zbuf[y0:y1 + 1, x0:x1 + 1]; subi = img[y0:y1 + 1, x0:x1 + 1]
         upd = inside & (z > sub)
-        sub[upd] = z[upd]; subi[upd] = sh
+        if not upd.any(): continue
+        nrm = w0[upd, None] * nn[0] + w1[upd, None] * nn[1] + w2[upd, None] * nn[2]
+        sub[upd] = z[upd]; subi[upd] = shade_fn(nrm)
     return img
 
 def tile(m, view, cell=260, mm=None):
@@ -60,7 +71,7 @@ def tile(m, view, cell=260, mm=None):
     img = raster(m, R, ppm, cell, cell, cx, cy)
     out = np.full((cell, cell, 3), 255.0)
     msk = img >= 0
-    out[msk] = np.clip(np.outer(img[msk], BASE / 255.0 * 255) + 10, 0, 255)
+    out[msk] = np.clip(np.outer(np.minimum(img[msk], 1.15), BASE), 0, 255)
     return out.astype(np.uint8)
 
 def sheet(entries, out, cell=260, title=None):
