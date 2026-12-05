@@ -1,0 +1,198 @@
+{
+ "11": {
+  "file": "11_maxillary_central_incisor.stl",
+  "name": "Maxillary central incisor",
+  "he": "חותכת מרכזית עליונה",
+  "side": "ימין עליון",
+  "roots": 1
+ },
+ "12": {
+  "file": "12_maxillary_lateral_incisor.stl",
+  "name": "Maxillary lateral incisor",
+  "he": "חותכת צידית עליונה",
+  "side": "ימין עליון",
+  "roots": 1
+ },
+ "13": {
+  "file": "13_maxillary_canine.stl",
+  "name": "Maxillary canine",
+  "he": "ניב עליון",
+  "side": "ימין עליון",
+  "roots": 1
+ },
+ "14": {
+  "file": "14_maxillary_first_premolar.stl",
+  "name": "Maxillary first premolar",
+  "he": "מלתעה ראשונה עליונה",
+  "side": "ימין עליון",
+  "roots": 2
+ },
+ "15": {
+  "file": "15_maxillary_second_premolar.stl",
+  "name": "Maxillary second premolar",
+  "he": "מלתעה שנייה עליונה",
+  "side": "ימין עליון",
+  "roots": 1
+ },
+ "16": {
+  "file": "16_maxillary_first_molar.stl",
+  "name": "Maxillary first molar",
+  "he": "טוחנת ראשונה עליונה",
+  "side": "ימין עליון",
+  "roots": 3
+ },
+ "17": {
+  "file": "17_maxillary_second_molar.stl",
+  "name": "Maxillary second molar",
+  "he": "טוחנת שנייה עליונה",
+  "side": "ימין עליון",
+  "roots": 3
+ },
+ "21": {
+  "file": "21_maxillary_central_incisor.stl",
+  "name": "Maxillary central incisor",
+  "he": "חותכת מרכזית עליונה",
+  "side": "שמאל עליון",
+  "roots": 1
+ },
+ "22": {
+  "file": "22_maxillary_lateral_incisor.stl",
+  "name": "Maxillary lateral incisor",
+  "he": "חותכת צידית עליונה",
+  "side": "שמאל עליון",
+  "roots": 1
+ },
+ "23": {
+  "file": "23_maxillary_canine.stl",
+  "name": "Maxillary canine",
+  "he": "ניב עליון",
+  "side": "שמאל עליון",
+  "roots": 1
+ },
+ "24": {
+  "file": "24_maxillary_first_premolar.stl",
+  "name": "Maxillary first premolar",
+  "he": "מלתעה ראשונה עליונה",
+  "side": "שמאל עליון",
+  "roots": 2
+ },
+ "25": {
+  "file": "25_maxillary_second_premolar.stl",
+  "name": "Maxillary second premolar",
+  "he": "מלתעה שנייה עליונה",
+  "side": "שמאל עליון",
+  "roots": 1
+ },
+ "26": {
+  "file": "26_maxillary_first_molar.stl",
+  "name": "Maxillary first molar",
+  "he": "טוחנת ראשונה עליונה",
+  "side": "שמאל עליון",
+  "roots": 3
+ },
+ "27": {
+  "file": "27_maxillary_second_molar.stl",
+  "name": "Maxillary second molar",
+  "he": "טוחנת שנייה עליונה",
+  "side": "שמאל עליון",
+  "roots": 3
+ },
+ "31": {
+  "file": "31_mandibular_central_incisor.stl",
+  "name": "Mandibular central incisor",
+  "he": "חותכת מרכזית תחתונה",
+  "side": "שמאל תחתון",
+  "roots": 1
+ },
+ "32": {
+  "file": "32_mandibular_lateral_incisor.stl",
+  "name": "Mandibular lateral incisor",
+  "he": "חותכת צידית תחתונה",
+  "side": "שמאל תחתון",
+  "roots": 1
+ },
+ "33": {
+  "file": "33_mandibular_canine.stl",
+  "name": "Mandibular canine",
+  "he": "ניב תחתון",
+  "side": "שמאל תחתון",
+  "roots": 1
+ },
+ "34": {
+  "file": "34_mandibular_first_premolar.stl",
+  "name": "Mandibular first premolar",
+  "he": "מלתעה ראשונה תחתונה",
+  "side": "שמאל תחתון",
+  "roots": 1
+ },
+ "35": {
+  "file": "35_mandibular_second_premolar.stl",
+  "name": "Mandibular second premolar",
+  "he": "מלתעה שנייה תחתונה",
+  "side": "שמאל תחתון",
+  "roots": 1
+ },
+ "36": {
+  "file": "36_mandibular_first_molar.stl",
+  "name": "Mandibular first molar",
+  "he": "טוחנת ראשונה תחתונה",
+  "side": "שמאל תחתון",
+  "roots": 2
+ },
+ "37": {
+  "file": "37_mandibular_second_molar.stl",
+  "name": "Mandibular second molar",
+  "he": "טוחנת שנייה תחתונה",
+  "side": "שמאל תחתון",
+  "roots": 2
+ },
+ "41": {
+  "file": "41_mandibular_central_incisor.stl",
+  "name": "Mandibular central incisor",
+  "he": "חותכת מרכזית תחתונה",
+  "side": "ימין תחתון",
+  "roots": 1
+ },
+ "42": {
+  "file": "42_mandibular_lateral_incisor.stl",
+  "name": "Mandibular lateral incisor",
+  "he": "חותכת צידית תחתונה",
+  "side": "ימין תחתון",
+  "roots": 1
+ },
+ "43": {
+  "file": "43_mandibular_canine.stl",
+  "name": "Mandibular canine",
+  "he": "ניב תחתון",
+  "side": "ימין תחתון",
+  "roots": 1
+ },
+ "44": {
+  "file": "44_mandibular_first_premolar.stl",
+  "name": "Mandibular first premolar",
+  "he": "מלתעה ראשונה תחתונה",
+  "side": "ימין תחתון",
+  "roots": 1
+ },
+ "45": {
+  "file": "45_mandibular_second_premolar.stl",
+  "name": "Mandibular second premolar",
+  "he": "מלתעה שנייה תחתונה",
+  "side": "ימין תחתון",
+  "roots": 1
+ },
+ "46": {
+  "file": "46_mandibular_first_molar.stl",
+  "name": "Mandibular first molar",
+  "he": "טוחנת ראשונה תחתונה",
+  "side": "ימין תחתון",
+  "roots": 2
+ },
+ "47": {
+  "file": "47_mandibular_second_molar.stl",
+  "name": "Mandibular second molar",
+  "he": "טוחנת שנייה תחתונה",
+  "side": "ימין תחתון",
+  "roots": 2
+ }
+}
