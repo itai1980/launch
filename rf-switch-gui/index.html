@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RF Switch Controller</title>
+<style>
+  :root{
+    --bg:#14171c; --panel:#1e2229; --card:#262b34; --line:#363c47;
+    --fg:#e8eaed; --muted:#8a919c;
+    --j1:#3b82f6; --j2:#f97316; --in:#22c55e; --term:#5b616b; --err:#ef4444; --warn:#eab308;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 "Segoe UI",Arial,sans-serif}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0;margin-inline-end:auto}
+  header h1 small{color:var(--muted);font-weight:400;font-size:13px;margin-inline-start:8px}
+  .pill{padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;border:1px solid currentColor}
+  .ok{color:var(--in)} .sim{color:var(--warn)} .bad{color:var(--err)}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:var(--line);color:var(--fg)}
+  button:hover{filter:brightness(1.15)}
+  button.j1{background:var(--j1);color:#fff} button.j2{background:var(--j2);color:#fff}
+  button.ghost{background:transparent;border:1px solid var(--line)}
+  main{padding:18px 20px;max-width:1200px;margin:auto}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+  .toolbar .hint{color:var(--muted);font-size:13px;margin-inline-start:auto}
+  .banner{background:#3a2f10;border:1px solid var(--warn);color:#fde68a;padding:10px 14px;border-radius:8px;margin-bottom:14px;display:none}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;transition:border-color .2s}
+  .card.isJ2{border-color:color-mix(in srgb,var(--j2) 60%,var(--line))}
+  .card .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .card .name{font-weight:700;font-size:16px;cursor:text;outline:none;border-radius:4px;padding:0 3px}
+  .card .name:focus{background:var(--bg)}
+  .card .meta{color:var(--muted);font:12px Consolas,monospace;direction:ltr}
+  .card svg{display:block;width:100%;height:auto;margin:6px 0;cursor:pointer;direction:ltr}
+  .card .btns{display:flex;gap:8px;direction:ltr}
+  .card .btns button{flex:1;font-weight:700;background:var(--line);color:var(--muted)}
+  .card .btns button.on.j1b{background:var(--j1);color:#fff}
+  .card .btns button.on.j2b{background:var(--j2);color:#fff}
+  .card .status{color:var(--muted);font-size:12px;margin-top:8px;display:flex;justify-content:space-between}
+  .arm{transition:all .18s ease}
+  #log{margin-top:18px;background:#0e1014;border:1px solid var(--line);border-radius:8px;padding:8px 12px;height:150px;overflow:auto;font:12px Consolas,monospace;direction:ltr;text-align:left}
+  #log .e{color:var(--err)}
+  dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:min(560px,95vw)}
+  dialog::backdrop{background:#000a}
+  dialog h2{margin:0 0 12px;font-size:17px}
+  .form-row{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+  input[type=text]{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+  table{border-collapse:collapse;width:100%;margin:8px 0}
+  td,th{padding:4px 6px;text-align:start} th{color:var(--muted);font-weight:500;font-size:13px}
+  td input[type=text]{width:100%} .ltr{direction:ltr}
+  .dlg-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+  .legend{color:var(--muted);font-size:12px;margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>בקר מתגי RF <small>MSP2TA-18-12D+ · NI USB-6501</small></h1>
+  <span id="conn" class="pill sim">…</span>
+  <button class="ghost" id="btnSettings">⚙ הגדרות</button>
+</header>
+
+<main>
+  <div class="banner" id="banner"></div>
+  <div class="toolbar">
+    <button class="j1" id="allJ1">הכול ל-J1 · מצב בטוח</button>
+    <button class="j2" id="allJ2">הכול ל-J2</button>
+    <button class="ghost" id="btnReconnect">↻ התחבר מחדש</button>
+    <span class="hint">מקשים 1–8 מחליפים מתג · לחיצה על השם לשינוי שם</span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div id="log"></div>
+  <div class="legend" dir="ltr">0 V (relay off) → IN-J1, J2 terminated 50Ω &nbsp;·&nbsp; +12 V (relay on) → IN-J2, J1 terminated 50Ω &nbsp;·&nbsp; D-Sub pin 1 = +, pin 2 = −</div>
+</main>
+
+<dialog id="dlg">
+  <h2>הגדרות</h2>
+  <div class="form-row">
+    <label>התקן NI: <input type="text" id="cfgDevice" class="ltr" size="10" list="devList"></label>
+    <datalist id="devList"></datalist>
+    <label><input type="checkbox" id="cfgActiveLow"> ממסרים Active-LOW</label>
+    <label><input type="checkbox" id="cfgSim"> סימולציה</label>
+  </div>
+  <table>
+    <thead><tr><th>פעיל</th><th>שם</th><th>קו DIO</th><th>ממסר</th></tr></thead>
+    <tbody id="cfgRows"></tbody>
+  </table>
+  <div class="dlg-btns">
+    <button class="ghost" id="dlgCancel">ביטול</button>
+    <button class="j1" id="dlgSave">שמור והתחבר מחדש</button>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+let status = null;          // last status from server
+let demo = false;           // true when server.py isn't reachable
+
+/* ---------- demo mode (file opened directly, no server) ---------- */
+const demoStatus = () => ({
+  device: "Dev1", active_low: true, simulate: true, simulate_requested: true,
+  error: null,
+  switches: Array.from({length: 8}, (_, i) => ({
+    index: i, name: `Switch ${i+1}`, line: `port0/line${i}`, enabled: i < 4, state: "J1", level: true
+  }))
+});
+function demoApply(path, body){
+  const s = status;
+  const lvl = st => (st === "J2") !== s.active_low;
+  if (path === "/api/switch"){ const w = s.switches[body.index]; w.state = body.state; w.level = lvl(w.state); }
+  if (path === "/api/all") s.switches.forEach(w => { if (w.enabled){ w.state = body.state; w.level = lvl(w.state);} });
+  if (path === "/api/rename") s.switches[body.index].name = body.name;
+  if (path === "/api/config"){ Object.assign(s, body); s.switches.forEach((w,i)=>{w.index=i; w.state="J1"; w.level=lvl("J1");}); }
+  if (path === "/api/connect") s.switches.forEach(w => { w.state = "J1"; w.level = lvl("J1"); });
+  return s;
+}
+
+/* ---------- API ---------- */
+async function api(path, body){
+  if (demo) return demoApply(path, body);
+  const r = await fetch(path, body === undefined ? {} :
+    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function log(msg, err=false){
+  const d = document.createElement("div");
+  if (err) d.className = "e";
+  d.textContent = `${new Date().toLocaleTimeString("en-GB")}  ${msg}`;
+  $("#log").appendChild(d);
+  $("#log").scrollTop = 1e9;
+}
+
+/* ---------- rendering ---------- */
+// 50Ω resistor + ground, drawn from (x,y) vertically in direction d (+1 down, -1 up)
+function resistor(x, y, d){
+  const p = [[x,y],[x,y+4*d],[x-5,y+7*d],[x+5,y+12*d],[x-5,y+17*d],[x+5,y+22*d],[x,y+25*d],[x,y+29*d]];
+  const g = y + 29*d;
+  return `<polyline points="${p.map(q=>q.join(",")).join(" ")}" fill="none" stroke="var(--term)" stroke-width="2"/>
+    <line x1="${x-8}" y1="${g}" x2="${x+8}" y2="${g}" stroke="var(--term)" stroke-width="2"/>
+    <line x1="${x-5}" y1="${g+3*d}" x2="${x+5}" y2="${g+3*d}" stroke="var(--term)" stroke-width="2"/>
+    <line x1="${x-2}" y1="${g+6*d}" x2="${x+2}" y2="${g+6*d}" stroke="var(--term)" stroke-width="2"/>`;
+}
+
+function svgSwitch(state){
+  const isJ1 = state === "J1";
+  const port = (y, name, col, active) => `
+    <circle cx="190" cy="${y}" r="7" fill="none" stroke="${active?col:'var(--term)'}" stroke-width="3"/>
+    <text x="206" y="${y+5}" fill="${active?col:'var(--term)'}" font-weight="700" font-size="14">${name}</text>
+    ${active ? "" : `
+      <line x1="183" y1="${y}" x2="160" y2="${y}" stroke="var(--term)" stroke-width="2"/>
+      ${resistor(160, y, 1)}
+      <text x="128" y="${y + 20}" fill="var(--term)" font-size="11">50Ω</text>`}`;
+  const yT = isJ1 ? 25 : 95, col = isJ1 ? "var(--j1)" : "var(--j2)";
+  return `<svg viewBox="0 0 240 132">
+    <circle cx="35" cy="60" r="7" fill="none" stroke="var(--in)" stroke-width="3"/>
+    <text x="35" y="86" fill="var(--in)" font-weight="700" font-size="12" text-anchor="middle">IN</text>
+    ${port(25, "J1", "var(--j1)", isJ1)}
+    ${port(95, "J2", "var(--j2)", !isJ1)}
+    <line class="arm" x1="42" y1="60" x2="182" y2="${yT}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function render(){
+  const s = status;
+  const conn = $("#conn");
+  if (demo){ conn.className = "pill sim"; conn.textContent = "● דמו (השרת לא רץ)"; }
+  else if (s.simulate){ conn.className = "pill sim"; conn.textContent = "● סימולציה"; }
+  else { conn.className = "pill ok"; conn.textContent = `● ${s.device} מחובר`; }
+
+  const ban = $("#banner");
+  if (demo){ ban.style.display = "block"; ban.textContent = "הקובץ נפתח ישירות, בלי server.py, ולכן הוא במצב דמו בלבד. כדי לשלוט בחומרה מריצים: python server.py"; }
+  else if (s.error){ ban.style.display = "block"; ban.textContent = s.error; }
+  else ban.style.display = "none";
+
+  const grid = $("#grid");
+  const active = document.activeElement;
+  if (active && active.classList.contains("name")) return; // don't redraw while renaming
+  grid.innerHTML = "";
+  s.switches.filter(w => w.enabled).forEach(w => {
+    const c = document.createElement("div");
+    c.className = "card" + (w.state === "J2" ? " isJ2" : "");
+    c.innerHTML = `
+      <div class="top">
+        <span class="name" contenteditable="true" spellcheck="false"></span>
+        <span class="meta">[${w.index+1}] ${w.line}</span>
+      </div>
+      ${svgSwitch(w.state)}
+      <div class="btns">
+        <button class="j1b ${w.state==='J1'?'on':''}">IN → J1</button>
+        <button class="j2b ${w.state==='J2'?'on':''}">IN → J2</button>
+      </div>
+      <div class="status">
+        <span>ממסר ${w.state==='J2' ? 'פעיל <bdi dir="ltr">(+12V)</bdi>' : 'כבוי <bdi dir="ltr">(0V)</bdi>'}</span>
+        <span class="ltr">line = ${w.level ? 'HIGH' : 'LOW'}</span>
+      </div>`;
+    const nm = c.querySelector(".name");
+    nm.textContent = w.name;
+    nm.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); nm.blur(); } e.stopPropagation(); });
+    nm.addEventListener("blur", () => {
+      const v = nm.textContent.trim();
+      if (v && v !== w.name) call("/api/rename", {index: w.index, name: v}, `Renamed [${w.index+1}] → ${v}`);
+      else nm.textContent = w.name;
+    });
+    c.querySelector("svg").onclick = () => toggle(w.index);
+    c.querySelector(".j1b").onclick = () => setSw(w.index, "J1");
+    c.querySelector(".j2b").onclick = () => setSw(w.index, "J2");
+    grid.appendChild(c);
+  });
+}
+
+/* ---------- actions ---------- */
+async function call(path, body, msg){
+  try { status = await api(path, body); if (msg) log(msg); }
+  catch (e){ log(`ERROR: ${e.message}`, true); }
+  render();
+}
+function setSw(i, st){
+  const w = status.switches[i];
+  if (w.state === st) return;
+  call("/api/switch", {index: i, state: st}, `${w.name}: IN → ${st}`);
+}
+function toggle(i){ setSw(i, status.switches[i].state === "J1" ? "J2" : "J1"); }
+
+$("#allJ1").onclick = () => call("/api/all", {state: "J1"}, "All switches → J1");
+$("#allJ2").onclick = () => call("/api/all", {state: "J2"}, "All switches → J2");
+$("#btnReconnect").onclick = () => call("/api/connect", {}, "Reconnected – all switches → J1");
+
+document.addEventListener("keydown", e => {
+  if ($("#dlg").open || e.target.isContentEditable || e.ctrlKey || e.altKey) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= status.switches.length && status.switches[n-1].enabled) toggle(n-1);
+});
+
+/* ---------- settings dialog ---------- */
+$("#btnSettings").onclick = async () => {
+  const s = status;
+  $("#cfgDevice").value = s.device;
+  $("#cfgActiveLow").checked = s.active_low;
+  $("#cfgSim").checked = s.simulate_requested;
+  $("#cfgRows").innerHTML = s.switches.map((w, i) => `
+    <tr>
+      <td><input type="checkbox" ${w.enabled ? "checked" : ""}></td>
+      <td><input type="text" value="${w.name.replace(/"/g, "&quot;")}"></td>
+      <td><input type="text" class="ltr" value="${w.line}"></td>
+      <td class="ltr">IN${i+1}</td>
+    </tr>`).join("");
+  if (!demo){
+    try {
+      const d = await api("/api/devices");
+      $("#devList").innerHTML = d.devices.map(x => `<option value="${x}">`).join("");
+    } catch {}
+  }
+  $("#dlg").showModal();
+};
+$("#dlgCancel").onclick = () => $("#dlg").close();
+$("#dlgSave").onclick = () => {
+  const rows = [...$("#cfgRows").children].map(tr => {
+    const inp = tr.querySelectorAll("input");
+    return {enabled: inp[0].checked, name: inp[1].value.trim(), line: inp[2].value.trim()};
+  });
+  $("#dlg").close();
+  call("/api/config", {
+    device: $("#cfgDevice").value.trim() || "Dev1",
+    active_low: $("#cfgActiveLow").checked,
+    simulate: $("#cfgSim").checked,
+    switches: rows
+  }, "Settings saved – reconnected, all switches → J1");
+};
+
+/* ---------- start ---------- */
+(async () => {
+  try { status = await api("/api/status"); log(status.simulate ? "Connected to server (simulation)" : `Connected to ${status.device}`); }
+  catch { demo = true; status = demoStatus(); log("Server not reachable – demo mode", true); }
+  render();
+  if (!demo) setInterval(async () => {          // keep in sync with other tabs
+    try { const s = await api("/api/status"); if (JSON.stringify(s) !== JSON.stringify(status)){ status = s; render(); } }
+    catch { $("#conn").className = "pill bad"; $("#conn").textContent = "● השרת לא מגיב"; }
+  }, 2000);
+})();
+</script>
+</body>
+</html>
